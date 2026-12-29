@@ -1,0 +1,18 @@
+name: Bug
+description: Something is broken
+labels: [bug]
+type: Bug
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened, and what should have happened?
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: Add your browser and device.
+    validations:
+      required: true

@@ -1,0 +1,11 @@
+name: Feature
+description: Something the box should do
+labels: [enhancement]
+type: Feature
+body:
+  - type: textarea
+    id: what
+    attributes:
+      label: What should be added, and why?
+    validations:
+      required: true

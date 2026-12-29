@@ -1,0 +1,146 @@
+:root {
+  --bone: #d9c9a6;
+  --dim: #a08e6c;
+  --tarnish: #6d5a34;
+  --lacquer: #1a0805;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+
+html, body { height: 100%; margin: 0; }
+body {
+  overflow: hidden;
+  background: #000;
+  color: var(--bone);
+  font: 1.125rem/1.5 "Palatino Linotype", Palatino, "Book Antiqua", "URW Palladio L", Georgia, serif;
+}
+
+.unseen {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+#view {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+  touch-action: none;
+  cursor: grab;
+}
+#view.over { cursor: pointer; }
+#view.dragging { cursor: grabbing; }
+.waiting #view { cursor: default; }
+
+/* Keyboard and screen reader buttons that follow the 3D parts. The mouse goes through to the canvas. */
+#parts { position: fixed; inset: 0; pointer-events: none; overflow: hidden; }
+#parts button {
+  position: absolute;
+  width: 44px;
+  height: 44px;
+  margin: -22px 0 0 -22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: transparent;
+  font-size: 0;
+}
+
+button {
+  min-height: 44px;
+  padding: 0 1.1rem;
+  border: 1px solid var(--tarnish);
+  border-radius: 2px;
+  background: var(--lacquer);
+  color: var(--bone);
+  font: inherit;
+  cursor: pointer;
+}
+button:hover { background: #2c0f09; border-color: var(--bone); }
+button:active { background: #000; }
+:focus-visible { outline: 2px solid #f0d9a0; outline-offset: 3px; }
+#parts button:focus-visible { box-shadow: 0 0 0 6px #000a; }
+
+#intro {
+  position: fixed;
+  inset: auto 0 0;
+  padding: 5rem 1.5rem max(2rem, env(safe-area-inset-bottom));
+  text-align: center;
+  background: linear-gradient(#0000, #000 45%);
+}
+#intro p { margin: 0 auto 1.25rem; max-width: 34rem; text-wrap: balance; }
+#intro .small { margin: 1.25rem auto 0; }
+.choices { display: flex; flex-wrap: wrap; justify-content: center; gap: .75rem; }
+.small { color: var(--dim); font-size: 1rem; }
+
+#hud::before {
+  content: "";
+  position: fixed;
+  inset: auto 0 0;
+  height: 11rem;
+  background: linear-gradient(#0000, #000c 55%);
+  pointer-events: none;
+}
+#caption {
+  position: fixed;
+  inset: auto 0 calc(max(1.25rem, env(safe-area-inset-bottom)) + 4rem);
+  margin: 0 auto;
+  padding: 0 1.5rem;
+  max-width: 38rem;
+  min-height: 1.5em;
+  text-align: center;
+  text-wrap: balance;
+  text-shadow: 0 0 6px #000, 0 0 14px #000, 0 1px 2px #000;
+  pointer-events: none;
+}
+#hud nav {
+  position: fixed;
+  inset: auto 0 max(1.25rem, env(safe-area-inset-bottom));
+  display: flex;
+  justify-content: center;
+  gap: .5rem;
+  pointer-events: none;
+}
+#hud nav button { pointer-events: auto; }
+#left, #right { width: 52px; padding: 0; }
+#lid { min-width: 10.5rem; }
+#hud svg { display: block; width: 22px; margin: auto; fill: none; stroke: currentColor; stroke-width: 1.75; }
+#sound { position: fixed; top: max(1rem, env(safe-area-inset-top)); right: 1rem; min-width: 6rem; }
+
+#end, #broken, .noscript {
+  position: fixed;
+  inset: 0;
+  margin: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  padding: 1.5rem;
+  text-align: center;
+  background: #000;
+}
+#end p { margin: 0 0 1rem; font-size: 1.5rem; opacity: 0; }
+#end button { margin-top: 1.5rem; opacity: 0; visibility: hidden; }
+#end .shown { opacity: 1; visibility: visible; transition: opacity 1.6s; }
+
+/* Phones held sideways: captions on the left, buttons on the right, box in the middle. */
+@media (max-height: 500px) and (orientation: landscape) {
+  #intro { padding-top: 2rem; }
+  #intro p, #intro .small { margin-block: .5rem; }
+  #hud::before { display: none; }
+  #caption { inset: auto auto 1rem 1rem; max-width: 25vw; margin: 0; padding: 0; font-size: 1rem; text-align: left; }
+  #hud nav { inset: auto 1rem 1rem auto; flex-direction: column; align-items: flex-end; }
+  #lid { min-width: 0; padding: 0 .75rem; font-size: 1rem; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  #end .shown { transition: none; }
+}

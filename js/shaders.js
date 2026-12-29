@@ -43,12 +43,15 @@ uniform float uLid, uPupil;
 uniform sampler2DShadow uShadow;
 uniform sampler2D uScratch;
 
-float hash(vec2 p){ p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-// Whole numbers only, so cells that share a corner always agree on its value.
+// Random numbers from integer math, so cells that share a corner always agree on its value.
+// The multipliers are the fractions of the golden ratio, root 3 and root 5, scaled to 32 bits.
 float corner(ivec2 v){
-  uvec2 q = uvec2(v) * uvec2(1597334673u, 3812015801u);
-  return float((q.x ^ q.y) * 1597334673u) / 4294967295.;
+  uint h = uint(v.x) * 2654435769u + uint(v.y) * 3144134277u;
+  h = (h ^ (h >> 15)) * 1013904243u;
+  h = (h ^ (h >> 13)) * 2654435769u;
+  return float((h ^ (h >> 16)) & 16777215u) / 16777216.;
 }
+float hash(vec2 p){ return corner(floatBitsToInt(p + .5)); }
 float noise(vec2 p){
   ivec2 i = ivec2(floor(p));
   vec2 f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);

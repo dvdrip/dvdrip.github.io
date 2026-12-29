@@ -144,6 +144,10 @@ export function ambience(dread, rate, breathing) {
   }
   return true;
 }
+export function silence() {
+  if (!ctx) return;
+  for (const g of [whisperGain, breathGain, roomGain]) g.gain.setTargetAtTime(0, ctx.currentTime, 0.1);
+}
 export function room(level) {
   if (ctx) roomGain.gain.setTargetAtTime(level, ctx.currentTime, 0.3);
 }

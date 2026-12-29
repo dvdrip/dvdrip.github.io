@@ -54,7 +54,7 @@ try {
 
 function broken() {
   $('broken').hidden = false;
-  $('intro').hidden = $('hud').hidden = true;
+  $('intro').hidden = $('hud').hidden = $('sound').hidden = true;
   parts.replaceChildren();
   state = 'broken';
 }
@@ -76,9 +76,11 @@ function hint(face = currentFace()) {
 }
 
 // Buttons for the parts on the side facing the camera.
-let shownFace = -1;
+let shownFace = -1, wantFocus = false;
 function layParts(face) {
   shownFace = face;
+  const refocus = wantFocus || parts.contains(document.activeElement);
+  wantFocus = false;
   parts.replaceChildren();
   $('lid').textContent = face === TOP ? 'Look at the locks' : 'Look at the lid';
   const count = [4, 6, 5, 9, 1][face];
@@ -86,13 +88,31 @@ function layParts(face) {
     const b = document.createElement('button');
     b.type = 'button';
     b.dataset.part = i;
-    b.addEventListener('focus', () => { scene.hover = [face, i]; });
+    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) scene.hover = [face, i]; });
     b.addEventListener('blur', () => { scene.hover = null; });
-    b.addEventListener('click', () => face === TOP ? toggleHold() : press(face, i));
+    if (face === TOP) sealKeys(b);
+    else b.addEventListener('click', () => press(face, i));
     parts.append(b);
   }
   if (face === 2) parts.prepend(parts.lastChild); // hear it before answering it
   label();
+  if (refocus) parts.firstElementChild.focus();
+}
+// Hold Enter or Space, like the mouse. Screen readers can only click, so a click starts it and another stops it.
+function sealKeys(b) {
+  const isHoldKey = e => e.key === 'Enter' || e.key === ' ';
+  b.addEventListener('keydown', e => {
+    if (!isHoldKey(e)) return;
+    e.preventDefault();
+    if (!e.repeat) startHold();
+  });
+  b.addEventListener('keyup', e => {
+    if (!isHoldKey(e)) return;
+    e.preventDefault();
+    stopHold();
+  });
+  b.addEventListener('blur', stopHold);
+  b.addEventListener('click', () => holding ? stopHold() : startHold());
 }
 function label() {
   const face = shownFace, lock = locks[face];
@@ -120,7 +140,13 @@ function press(face, i) {
   if (face === 0) { lock.press(i); sound.ratchet(); }
   if (face === 1) { lock.press(i); sound.squelch(); }
   if (face === 2) { if (i === 4) return playKnocks(); if (!answer(i)) return; }
-  if (face === 3) lock.press(i) ? sound.slide() : sound.stuck();
+  if (face === 3) {
+    if (lock.press(i)) sound.slide();
+    else {
+      sound.stuck();
+      say('Only the tiles beside the gap can move.', 3);
+    }
+  }
   label();
   if (lock.solved) solved(face);
 }
@@ -133,7 +159,10 @@ function playKnocks(delay = 0) {
   say(`Listen. ${['Three', 'Four', 'Five'][lock.round]} knocks.`);
 }
 function answer(i) {
-  if (playback) return false;
+  if (playback) {
+    say('Let it finish knocking.', 2);
+    return false;
+  }
   strike(i);
   const result = locks[2].press(i);
   if (result === 'wrong') {
@@ -161,24 +190,27 @@ function solved(face) {
   document.title = ['Do not open it', 'Do not open it', 'It heard that', 'It is awake', 'Let it out'][solvedCount];
 }
 
-function toggleHold() {
-  if (holding) holding = false;
-  else startHold();
-}
 function startHold() {
   if (state !== 'play') return;
   if (!locks.every(l => l.solved)) { sound.stuck(); return hint(TOP); }
   holding = true;
   say('Don’t let go.');
 }
+function stopHold() {
+  if (!holding) return;
+  holding = false;
+  if (state === 'play') hint(TOP);
+}
 
 function turn(by) {
   if (state !== 'play') return;
+  stopHold();
   if (cam.toPitch > 0.95) cam.toPitch = 0.34;
   cam.toYaw = (Math.round(cam.toYaw / QUARTER) + by) * QUARTER;
 }
 function toggleLid() {
   if (state !== 'play') return;
+  stopHold();
   cam.toPitch = cam.toPitch > 0.95 ? 0.34 : LID_PITCH;
 }
 
@@ -227,7 +259,7 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
   if (!drag.moved && Math.hypot(dx, dy) > (holding ? 40 : 7)) {
     drag.moved = true;
-    holding = false;
+    stopHold();
     scene.hover = null;
     canvas.classList.add('dragging');
   }
@@ -240,13 +272,14 @@ function release(e) {
   if (!drag || e.pointerId !== drag.id) return;
   const { hit, moved } = drag;
   drag = null;
-  holding = false;
+  stopHold();
   canvas.classList.remove('dragging');
   if (!moved && hit && e.type === 'pointerup') press(hit.face, hit.part);
   if (e.pointerType === 'touch') scene.hover = null;
 }
 canvas.addEventListener('pointerup', release);
 canvas.addEventListener('pointercancel', release);
+canvas.addEventListener('lostpointercapture', release);
 canvas.addEventListener('pointerleave', () => { if (!drag && scene) { scene.hover = null; canvas.classList.remove('over'); } });
 canvas.addEventListener('contextmenu', e => e.preventDefault());
 canvas.addEventListener('webglcontextlost', e => {
@@ -283,7 +316,8 @@ function begin(quiet) {
   state = 'play';
   document.body.classList.remove('waiting');
   $('intro').hidden = true;
-  $('hud').hidden = false;
+  $('hud').hidden = $('sound').hidden = false;
+  wantFocus = true;
   cam.toYaw = 0;
   cam.toPitch = 0.34;
 }
@@ -294,6 +328,7 @@ function openBox() {
   holding = false;
   scene.hover = null;
   memory.set();
+  $('story').focus();
   parts.replaceChildren();
   $('hud').hidden = true;
   cam.toPitch = 0.98;
@@ -301,11 +336,14 @@ function openBox() {
   sound.room(0);
 }
 const cues = [
-  [0.9, () => sound.creak(3)],
+  [0.3, () => tell('The seal drops into the box.')],
+  [0.9, () => { sound.creak(3); tell('The lid folds open.'); }],
   [3.6, () => sound.knock(3, 0.5)], // the seal reaches the bottom, much later than it should
-  [6.1, () => sound.squelch()],
+  [3.9, () => tell('Something round is rising out of the dark.')],
+  [6.1, () => { sound.squelch(); tell('It is an eye. It opens, looks left, looks right, and finds you.'); }],
   [9.7, () => { if (!calm.matches) sound.scream(); }],
 ];
+const tell = text => { $('story').textContent = text; };
 let cue = 0;
 function opening(dt) {
   const t = time - openedAt, e = scene.eye;
@@ -325,6 +363,9 @@ function opening(dt) {
 }
 function end() {
   state = 'end';
+  sound.silence();
+  $('sound').hidden = true;
+  tell('Dark.');
   document.title = 'The box is empty';
   $('end').hidden = false;
   const show = (id, ms) => setTimeout(() => {
@@ -345,13 +386,13 @@ function frame(now) {
   time += dt;
 
   // Draw fewer pixels on slow machines, and try again if things speed up.
-  if (raw < 1) {
+  if (raw < 3) {
     frames++;
     frameTime += raw;
     if (frameTime > 2) {
       const average = frameTime / frames;
-      if (average > 0.03 && renderer.quality > 0.45) renderer.quality *= 0.75;
-      else if (average < 0.018 && renderer.quality < 1 && raises++ < 5) renderer.quality = Math.min(1, renderer.quality / 0.75);
+      if (average > 0.042 && renderer.quality > 0.45) renderer.quality *= 0.75;
+      else if (average < 0.036 && renderer.quality < 1 && raises++ < 3) renderer.quality = Math.min(1, renderer.quality / 0.75);
       frames = frameTime = 0;
     }
   }
@@ -410,7 +451,7 @@ function frame(now) {
   let glow = 58 * (1 - solvedCount * 0.055);
   if (state === 'opening') {
     const t = time - openedAt;
-    glow = mix(glow, 52, clamp(t)) * (t > 9.4 && t < 9.65 ? 0.12 : 1);
+    glow = mix(glow, 52, clamp(t)) * (!calm.matches && t > 9.4 && t < 9.65 ? 0.12 : 1);
   }
   view.power = chase(view.power, glow, state === 'opening' && time - openedAt > 9.4 ? 30 : 2.2, dt) * mix(1, flicker, 0.9);
   view.rim = state === 'opening' ? 0.35 : 1;
@@ -425,12 +466,13 @@ function frame(now) {
   view.time = time;
   view.vp = mul(perspective(FOV, aspect, 0.3, 40), lookAt(view.eye, target));
   scene.gaze = [clamp(pointer.sx * 1.3, -1, 1), clamp(-pointer.sy * 1.3, -1, 1)];
+  scene.calm = calm.matches;
   scene.update(dt, time, view);
   renderer.resize();
   renderer.draw(scene.objects, view);
   placeParts();
 
-  if (state !== 'intro') {
+  if (state === 'play' || state === 'opening') {
     const t = time - openedAt;
     const rate = state === 'opening' ? (t < 3.5 ? 1.9 : 0) : solvedCount ? 0.7 + solvedCount * 0.12 + scene.hold * 1.2 : 0;
     sound.ambience(state === 'opening' ? (t < 1 ? 1 : 0) : solvedCount / 4, rate, state === 'opening' ? +(t > 5 && t < 9.4) : solvedCount >= 3 ? 0.8 : 0);

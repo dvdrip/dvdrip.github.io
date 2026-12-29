@@ -13,7 +13,8 @@ A small horror puzzle that runs in the browser. Turn the box, solve a lock on ea
 | Turn the box | Drag, the arrow buttons, or the left and right arrow keys |
 | Look at the lid | "Look at the lid", or the up and down arrow keys |
 | Use a part | Click or tap it, or Tab to it and press Enter |
-| Open the lid | Press and hold the seal. With the keyboard, press Enter once to start and again to stop |
+| Open the lid | Press and hold the seal, or Tab to it and hold Enter |
+| Turn the sound on or off | "Mute" at the top right |
 
 If your system asks for reduced motion, the light holds steady and the scare is removed.
 
@@ -31,12 +32,19 @@ If your system asks for reduced motion, the light holds steady and the scare is 
 
 There is nothing to install or build. You need [Node.js](https://nodejs.org) 20 or newer for the local server and the tests.
 
+Start the server, leave it running and open http://localhost:8123:
+
 ```
 node tests/serve.js
+```
+
+Run the tests in another terminal:
+
+```
 npm test
 ```
 
-Then open http://localhost:8123. Opening `index.html` straight from disk doesn't work, because browsers block script modules there.
+Opening `index.html` straight from disk doesn't work, because browsers block script modules there.
 
 ## How it is made
 

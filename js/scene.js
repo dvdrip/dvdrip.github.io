@@ -171,7 +171,7 @@ export class Scene {
       o.m = mul(FACE[3], move(o.x, o.y, 0.81 - (t === 8 ? (1 - ease(awake * 2.5)) * 0.06 : 0)));
     });
 
-    const shake = this.hold > 0 ? Math.sin(time * 61) * 0.004 * this.hold : 0;
+    const shake = this.hold > 0 && !this.calm ? Math.sin(time * 61) * 0.004 * this.hold : 0;
     this.leaves.forEach((o, i) => {
       const a = ease(this.open * 1.25 - i * 0.08) * 2.55;
       const m = mul(FACE[TOP], rotZ(i * Math.PI / 2), move(0, -0.77, 0.955 + shake), rotX(a), move(0, 0.77, -0.955));

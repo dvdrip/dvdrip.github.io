@@ -7,7 +7,7 @@
   <meta name="description" content="A puzzle box on a table. Four locks, and something behind them.">
   <meta name="theme-color" content="#000000">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/main.js"></script>
@@ -35,13 +35,14 @@
         <button id="lid" type="button">Look at the lid</button>
         <button id="right" type="button" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
       </nav>
-      <button id="sound" type="button">Mute</button>
     </div>
+    <button id="sound" type="button" hidden>Mute</button>
+    <p id="story" class="unseen" aria-live="polite" tabindex="-1"></p>
 
     <section id="end" hidden aria-label="The end">
       <p id="end-1">The box is empty.</p>
       <p id="end-2">It was full when you sat down.</p>
-      <button id="again" type="button">Put it back</button>
+      <button id="again" type="button" aria-describedby="end-1 end-2">Put it back</button>
     </section>
 
     <section id="broken" hidden>

@@ -53,6 +53,7 @@ try {
 }
 
 function broken() {
+  sound.silence();
   $('broken').hidden = false;
   $('intro').hidden = $('hud').hidden = $('sound').hidden = true;
   parts.replaceChildren();
@@ -111,7 +112,7 @@ function sealKeys(b) {
     e.preventDefault();
     stopHold();
   });
-  b.addEventListener('blur', stopHold);
+  b.addEventListener('blur', () => { if (!drag) stopHold(); }); // a mouse press on the seal also blurs this
   b.addEventListener('click', () => holding ? stopHold() : startHold());
 }
 function label() {
@@ -415,7 +416,7 @@ function frame(now) {
       layParts(face);
       if (playback && face !== 2) playback = null;
       hint(face);
-    } else if (noteUntil && time > noteUntil) hint();
+    } else if (noteUntil && time > noteUntil && !playback) hint();
     if (holding) {
       scene.hold = Math.min(1, scene.hold + dt / HOLD_SECONDS);
       if (scene.hold >= 1) openBox();

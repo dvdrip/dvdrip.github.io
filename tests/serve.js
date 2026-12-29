@@ -11,7 +11,7 @@ createServer(async (req, res) => {
   try {
     if (!['localhost:8123', '127.0.0.1:8123'].includes(req.headers.host)) throw new Error('unknown host');
     const path = decodeURIComponent(new URL(req.url, 'http://localhost').pathname);
-    if (/[\\/]\./.test(path)) throw new Error('hidden file');
+    if (/[\\/]\.|~/.test(path)) throw new Error('hidden file');
     const file = normalize(join(root, path.endsWith('/') ? `${path}index.html` : path));
     if (!file.startsWith(root.endsWith(sep) ? root : root + sep)) throw new Error('outside the site');
     const body = await readFile(file);

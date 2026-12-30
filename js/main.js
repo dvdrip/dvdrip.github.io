@@ -218,14 +218,15 @@ function labels() {
   here.hidden = !showHere;
   if (showHere) {
     if (!quip.box) quip.box = [$('here-text').offsetWidth, $('here-text').offsetHeight];
-    const [w, h] = quip.box, flip = !close && at[0] + w + 56 > innerWidth;
+    const [w, h] = quip.box;
     // Up close the Earth is its own marker, so the words sit above it.
     const y = close ? Math.max(h + 20, at[1] - earthPixels() - 12) : at[1];
     here.style.transform = `translate(${at[0].toFixed(1)}px, ${y.toFixed(1)}px)`;
-    here.classList.toggle('flip', flip);
     here.classList.toggle('above', close);
-    const left = at[0] - (close ? w / 2 : flip ? w + 6 : 14);
-    taken.push([left, y - h - 10, left + w + 20, y + 10]);
+    // Beside the marker, but never off the screen or under the line of stops.
+    const left = Math.max(8, Math.min(at[0] + (close ? -w / 2 : 8), innerWidth - 56 - w));
+    $('here-text').style.transform = `translateX(${(left - at[0]).toFixed(1)}px)`;
+    taken.push([Math.min(left, at[0] - 14), y - h - 14, Math.max(left + w, at[0] + 14), y + 10]);
   }
   const earth = view.log < -5 ? spot(bodies.Earth) : null;
   for (const e of buttons) {

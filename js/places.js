@@ -18,7 +18,7 @@ export const STOPS = [
   { name: 'Solar System', size: 'Neptune’s orbit is 9 billion kilometres across',
     text: 'The Sun and its eight planets, where they are right now. The planets are drawn far larger than they really are, or you would not see them at all.' },
   { name: 'Earth', size: '12,742 kilometres across',
-    text: 'Home. Day and night are where they are at this moment, and the lights are real cities.' },
+    text: 'Home. Day and night are where they are at this moment, and the lights are real cities. You can come closer still.' },
 ];
 
 // Not on the list of stops. You have to keep going.

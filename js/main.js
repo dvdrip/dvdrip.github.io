@@ -558,12 +558,13 @@ function zoom(by) {
   if (chosen?.low && found === chosen) following = chosen;   // coming closer, keep it in the picture
   if (still.matches) s = target;
 }
+const grip = () => mix(1, 0.16, view?.near ?? 0);   // near the ground, a small turn goes a long way
 function turn(dx, dy) {
   guided = false;
   following = found = null;
   spin += Math.abs(dx);
   if (spin > 9) { spin = 0; answer('dizzy'); }
-  if (view) { const grip = mix(1, 0.16, view.near); dx *= grip; dy *= grip; }   // near the ground, a small turn goes a long way
+  dx *= grip(); dy *= grip();
   if (still.matches) { yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45); }
   else { swing[0] += dx; swing[1] += dy; }   // spread over the next few frames
 }
@@ -616,7 +617,7 @@ function move(dt) {
       yaw += gap * (still.matches ? 1 : 1 - Math.exp(-dt * 0.9 * (s < 0 ? smooth(0, 0.3, -s) : smooth(5.1, 5.6, s))));
     }
   }
-  if (!held && !still.matches && !pointers.size && !chosen?.kind) yaw += dt * 0.014 * mix(1, 0.16, view?.near ?? 0) * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
+  if (!held && !still.matches && !pointers.size && !chosen?.kind) yaw += dt * 0.014 * grip() * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
 
   // Left alone for a minute, it wanders by itself.
   const alone = (performance.now() - lastTouch) / 1000;
@@ -663,7 +664,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 6) tapped(e.clientX, e.clientY);
-  else if (pointers.size === 1 && !still.matches && !held && e.timeStamp - moved < 60) swing = [swing[0] + fling[0] * 140, swing[1] + fling[1] * 140];   // let go while moving: roll on a little
+  else if (pointers.size === 1 && !still.matches && !held && e.timeStamp - moved < 60) swing = swing.map((v, i) => v + fling[i] * 140 * grip());   // let go while moving: roll on a little
   tap = null;
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {

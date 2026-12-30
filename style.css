@@ -109,6 +109,7 @@ button:active { background: #1a1e27; }
   text-shadow: var(--shade);
 }
 #stops button::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; border-top: 1px solid var(--quiet); }
+#stops span { padding: 2px 4px; border-radius: 4px; background: #05070b8c; }
 #stops button:hover, #stops [aria-current] { color: var(--paper); }
 
 /* Names on the map */

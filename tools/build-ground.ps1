@@ -43,6 +43,18 @@ public static class Pieces {
   }
   // The clouds are what the cloudy picture has over the clear one. The small picture of the clouds alone says
   // how much there should be in each spot, so that bright sand and ice are not taken for cloud.
+  // The two ends of the clouds are from different days. Bring them to the same brightness, then let the last few pixels run into each other.
+  static void Join(byte[] a, int w, int h, int s) {
+    int wide = w / 40, thin = w / 340, tall = w / 400; var gap = new double[h];
+    for (int y = 0; y < h; y++) { double sum = 0; int n = 0;
+      for (int j = Math.Max(0, y - tall); j <= Math.Min(h - 1, y + tall); j++) for (int x = 0; x < tall; x++) { sum += a[j * s + (w - 1 - x) * 3] - a[j * s + x * 3]; n++; }
+      gap[y] = sum / n / 2; }
+    Parallel.For(0, h, y => {
+      for (int x = 0; x < wide; x++) { double k = 1 - (double)x / wide; k = k * k * (3 - 2 * k); Put(a, y * s + x * 3, a[y * s + x * 3] + gap[y] * k); Put(a, y * s + (w - 1 - x) * 3, a[y * s + (w - 1 - x) * 3] - gap[y] * k); }
+      for (int x = 0; x < thin; x++) { int l = y * s + x * 3, r = y * s + (w - 1 - x) * 3; double k = 0.5 * (1 - (double)x / thin), p = a[l], q = a[r]; Put(a, l, p + (q - p) * k); Put(a, r, q + (p - q) * k); }
+    });
+  }
+  static void Put(byte[] a, int i, double v) { a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); }
   public static Bitmap Clouds(string cloudy, string clear, string small) {
     using (var with = Load(cloudy)) using (var bare = Load(clear)) using (var few = Load(small)) {
       int w = with.Width, h = with.Height, s = Stride(w); byte[] a = Read(with), b = Read(bare);
@@ -63,11 +75,7 @@ public static class Pieces {
           v += (g[i + 1] - v) * Math.Min(1, ice[i] / 50.0);
           a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); } });
       }
-      // The two ends are from different days. Let them run into each other.
-      const int B = 200;
-      Parallel.For(0, h, y => { for (int x = 0; x < B; x++) {
-        int l = y * s + x * 3, r = y * s + (w - 1 - x) * 3; double k = 0.5 * (1 - (double)x / B), p = a[l], q = a[r];
-        a[l] = a[l + 1] = a[l + 2] = (byte)(p + (q - p) * k); a[r] = a[r + 1] = a[r + 2] = (byte)(q + (p - q) * k); } });
+      Join(a, w, h, s);
       var o = new Bitmap(w, h, RGB); Write(o, a); return o;
     }
   }

@@ -13,18 +13,24 @@ public static class Pictures {
         wrap.SetWrapMode(WrapMode.TileFlipXY);
         g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, wrap);
       }
-      if (kind == 1) { Each(dst, (r, g, b) => (r * 54 + g * 183 + b * 19) >> 8); Join(dst, 50); }
+      if (kind == 1) { Each(dst, (r, g, b) => (r * 54 + g * 183 + b * 19) >> 8); Join(dst); }
       var jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
       using (var p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(Encoder.Quality, quality); dst.Save(to, jpeg, p); }
     }
   }
-  // The two ends of the clouds are from different days. Let them run into each other.
-  static void Join(Bitmap b, int wide) {
-    for (int y = 0; y < b.Height; y++) for (int x = 0; x < wide; x++) {
-      double k = 0.5 * (1 - (double)x / wide), p = b.GetPixel(x, y).R, q = b.GetPixel(b.Width - 1 - x, y).R; int l = (int)(p + (q - p) * k), r = (int)(q + (p - q) * k);
-      b.SetPixel(x, y, Color.FromArgb(l, l, l)); b.SetPixel(b.Width - 1 - x, y, Color.FromArgb(r, r, r));
-    }
+  // The two ends of the clouds are from different days. Bring them to the same brightness, then let the last few pixels run into each other.
+  static void Join(Bitmap b) {
+    int w = b.Width, h = b.Height, wide = w / 40, thin = w / 340, tall = w / 400; var a = new double[wide * 2, h]; var gap = new double[h];
+    for (int y = 0; y < h; y++) for (int x = 0; x < wide; x++) { a[x, y] = b.GetPixel(x, y).R; a[wide + x, y] = b.GetPixel(w - 1 - x, y).R; }
+    for (int y = 0; y < h; y++) { double sum = 0; int n = 0;
+      for (int j = Math.Max(0, y - tall); j <= Math.Min(h - 1, y + tall); j++) for (int x = 0; x < tall; x++) { sum += a[wide + x, j] - a[x, j]; n++; }
+      gap[y] = sum / n / 2; }
+    for (int y = 0; y < h; y++) for (int x = 0; x < wide; x++) {
+      double k = 1 - (double)x / wide; k = k * k * (3 - 2 * k); double p = a[x, y] + gap[y] * k, q = a[wide + x, y] - gap[y] * k, m = Math.Max(0, 0.5 * (1 - (double)x / thin));
+      int l = Whole(p + (q - p) * m), r = Whole(q + (p - q) * m);
+      b.SetPixel(x, y, Color.FromArgb(l, l, l)); b.SetPixel(w - 1 - x, y, Color.FromArgb(r, r, r)); }
   }
+  static int Whole(double v) { return (int)Math.Max(0, Math.Min(255, v)); }
   static void Each(Bitmap b, Func<int, int, int, int> f) {
     var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
     var row = new byte[d.Stride];
@@ -38,8 +44,8 @@ public static class Pictures {
 }
 '@
 $ErrorActionPreference = 'Stop'
-foreach ($f in 'ground', 'clouds', 'moon') { if (-not (Test-Path "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
-$from = (Resolve-Path $From).Path; $to = (Resolve-Path -LiteralPath "$PSScriptRoot/../data").Path
+foreach ($f in 'ground', 'clouds', 'moon') { if (-not (Test-Path -LiteralPath "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
+$from = (Resolve-Path -LiteralPath $From).ProviderPath; $to = (Resolve-Path -LiteralPath "$PSScriptRoot/../data").ProviderPath
 [Pictures]::Make("$from/ground.jpg", "$to/earth.jpg", 4096, 2048, 0, 80)
 [Pictures]::Make("$from/ground.jpg", "$to/earth-small.jpg", 2048, 1024, 0, 80)
 [Pictures]::Make("$from/clouds.jpg", "$to/clouds.jpg", 2048, 1024, 1, 72)

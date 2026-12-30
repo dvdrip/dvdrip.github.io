@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPTHS, LAST, depth, look, frame, glide, nearer, stand } from '../js/camera.js';
+import { DEPTHS, LAST, CLOSEST, depth, look, frame, glide, nearer, stand } from '../js/camera.js';
 import { STOPS, LANDMARKS, scaleBar } from '../js/places.js';
 import { web } from '../js/shapes.js';
 import * as sky from '../js/sky.js';
@@ -27,6 +27,23 @@ test('we stay in the picture all the way, from every side', () => {
     assert.ok(z < 0, `behind us at ${s}`);
     const across = Math.abs(x / z * v.f / aspect), up = Math.abs(y / z * v.f);
     assert.ok(up < 1 && across < 1, `out of view at ${s.toFixed(2)}, yaw ${yaw.toFixed(1)}, aspect ${aspect.toFixed(2)}: ${across.toFixed(2)}, ${up.toFixed(2)}`);
+  }
+});
+
+test('leaning in at Earth is smooth, stops above the ground and keeps the horizon in view', () => {
+  assert.ok(Math.abs(depth(LAST + 1e-6) - depth(LAST)) < 1e-4);
+  assert.equal(depth(CLOSEST), depth(CLOSEST + 1));
+  for (const aspect of [16 / 9, 0.46]) {
+    let last = Infinity;
+    for (let s = LAST; s <= CLOSEST + 1e-9; s += 0.01) {
+      const v = look({ s, yaw: 1, pitch: 0.2, aspect }, earth), [, y, z] = v.seen(earth);
+      assert.ok(v.D < last && v.range > 0 && z < 0, `at ${s}`);
+      last = v.D;
+      const horizon = Math.atan2(y, -z) + Math.asin(sky.EARTH_RADIUS / v.D);
+      if (aspect > 1 && s > CLOSEST - 0.01) assert.ok(horizon < 22.5 * Math.PI / 180, 'horizon out of view');
+    }
+    const up = (last / sky.EARTH_RADIUS - 1) * 6371;
+    assert.ok(up > 3000 && up < 3600, `${up} km up`);
   }
 });
 

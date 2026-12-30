@@ -103,7 +103,7 @@ export const LANDMARKS = [
   { id: 'moon', name: 'Moon', show: [5.5, 6.1], body: 'Moon', size: 'About 384,000 kilometres away',
     text: 'The only other place people have stood. Every other planet would fit side by side in the gap between here and there, just about.' },
   // Their positions change by the minute, so where they are is filled in later.
-  ...TELESCOPES.map(t => ({ ...t, kind: 'scope', scope: t, body: t.id, keep: [5.2, 9], show: t.low ? [5.9, 6.1] : t.number || t.id === 'tess' ? [5.68, 6.1] : [5.5, 5.8], size: 'Space telescope' })),
+  ...TELESCOPES.map(t => ({ ...t, kind: 'scope', scope: t, body: t.id, keep: [5.2, 9], show: t.low ? [5.9, 7] : t.number || t.id === 'tess' ? [5.68, 6.1] : [5.5, 5.8], size: 'Space telescope' })),
   ...PROBES.map(p => ({ ...p, kind: 'probe', body: p.id, size: 'Space probe' })),
   ...HOLES.map(h => ({ ...h, kind: 'hole' })),
   ...STARS.map(t => ({ ...t, kind: 'star' })),

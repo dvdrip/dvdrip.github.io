@@ -132,8 +132,10 @@ button:active { background: #1a1e27; }
 #labels button::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; border-top: 1px solid currentColor; }
 #labels button.flip::before { left: auto; right: 6px; }
 #labels button:hover, #labels [aria-pressed=true] { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
-#labels [aria-pressed=true]:not(.flip) { background: linear-gradient(90deg, #0000 14px, #05070bb8 14px); border-radius: 4px; }
-#labels [aria-pressed=true].flip { background: linear-gradient(270deg, #0000 14px, #05070bb8 14px); border-radius: 4px; }
+/* A little shade behind the words, for when something bright is there */
+#labels button::after { content: ""; position: absolute; z-index: -1; inset: 4px 4px 4px 12px; border-radius: 4px; background: #05070b8c; }
+#labels button.flip::after { inset: 4px 12px 4px 4px; }
+#labels button:hover::after, #labels [aria-pressed=true]::after { background: #05070bb8; }
 #labels .gone { opacity: 0; pointer-events: none; }
 #labels .gone:focus-visible { opacity: 1; }
 

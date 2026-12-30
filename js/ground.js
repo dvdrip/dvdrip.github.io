@@ -5,7 +5,7 @@ export const SIDE = 1024;
 export const SETS = {
   ground: { across: 16, down: 8, sun: [-0.1, 1], slots: [24, 14] },   // 4 MB of graphics memory each
   clouds: { across: 8, down: 4, sun: [-0.12, 1], slots: [20, 10] },   // 1 MB each, and so are the lights
-  lights: { across: 16, down: 8, sun: [-1, 0.12], slots: [24, 14] },
+  lights: { across: 16, down: 8, sun: [-1, 0.12], slots: [24, 24] },
 };
 // How far the clouds float above the ground, in Earth radii. Several times the real height, or you would never see it.
 export const FLOAT = 0.007;

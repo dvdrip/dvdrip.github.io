@@ -1,490 +1,491 @@
-import { Rings, Teeth, Knocks, Tiles } from './puzzles.js';
-import { Renderer } from './renderer.js';
-import { Scene, FACE, TOP, chase } from './scene.js';
-import { scratchTable } from './scratches.js';
-import { perspective, lookAt, mul, sub, dot, cross, norm, apply, clamp, mix, ease } from './geometry.js';
+import * as sky from './sky.js';
 import * as sound from './sound.js';
+import { Renderer } from './renderer.js';
+import { look, depth, sunny, smooth, clamp, mix, LAST } from './camera.js';
+import { galaxy, web, drawEarth, random } from './shapes.js';
+import { STOPS, LANDMARKS, scaleBar } from './places.js';
 
 const $ = id => document.getElementById(id);
-const canvas = $('view'), caption = $('caption'), parts = $('parts');
-const calm = matchMedia('(prefers-reduced-motion: reduce)');
-const QUARTER = Math.PI / 2;
-const FOV = 0.6;
-const LID_PITCH = 1.12;
-const HOLD_SECONDS = 3.5;
-
-const memory = {
-  get() { try { return localStorage.getItem('opened') === 'yes'; } catch { return false; } },
-  set() { try { localStorage.setItem('opened', 'yes'); } catch { /* private browsing */ } },
+const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)');
+const AU = sky.AU, GOLD = [1.0, 0.80, 0.50], BLUE = [0.42, 0.56, 1.0], AMBER = [1.0, 0.58, 0.20];
+const PITCHES = [0.35, 0.32, 0.42, 0.72, 0.35, 0.62, 0.2];
+const LOOKS = {   // width of the dot in pixels, colour
+  Mercury: [5, [0.75, 0.70, 0.64]], Venus: [7, [1.0, 0.90, 0.68]], Earth: [7, [0.45, 0.68, 1.0]], Mars: [6, [1.0, 0.48, 0.28]],
+  Jupiter: [12, [1.0, 0.82, 0.62]], Saturn: [11, [1.0, 0.86, 0.58]], Uranus: [9, [0.62, 0.92, 0.96]], Neptune: [9, [0.42, 0.56, 1.0]],
 };
 
-const locks = [new Rings(), new Teeth(), new Knocks(), new Tiles()];
-const HINTS = [
-  'Four rings, one crack. Turning a ring drags the ring inside it back.',
-  'Pull every tooth. The ones beside it move too.',
-  'Press the middle and it knocks. Knock back in the same order.',
-  'Give it back its eye. Tiles slide into the gap.',
-];
-const BOLTS = [
-  'A bolt slides back in the lid.',
-  'Another bolt. Something inside shifts its weight.',
-  'The third bolt. The breathing isn’t yours.',
-  'The last bolt. The lid is loose.',
-];
-const PLATE_NAMES = ['top left', 'top right', 'bottom left', 'bottom right'];
+let gl, mesh, named, nearby, orbits, moonPath, orbitHour;
+let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
+let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
+let last = 0, clock = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
+let bodies = {}, view, stopShown = -1, spoken = '', roaming = false;
 
-let renderer, scene;
-let state = 'intro'; // intro, play, opening, end
-let time = 0, last = 0, openedAt = 0, solvedCount = 0;
-let playback = null, holding = false, noteUntil = 0;
-let frames = 0, frameTime = 0, raises = 0;
-const cam = { yaw: 0.2, pitch: 0.62, toYaw: 0.2, toPitch: 0.62, far: 1.3, low: -1.4 };
-const pointer = { x: 0.25, y: -0.35, sx: 0.25, sy: -0.35 };
-const view = { eye: [0, 0, 6], light: [1, 2, 4], forward: [0, 0, -1], power: 0, rim: 1, vp: null, time: 0, watch: 0, watchAngle: 0 };
+// ---- Loading
 
-try {
-  renderer = new Renderer(canvas);
-  renderer.scratches(scratchTable(memory.get() ? ['YOU CAME', 'BACK'] : ['DO NOT', 'OPEN IT']));
-  scene = new Scene(renderer, locks);
-  requestAnimationFrame(frame);
-} catch (error) {
-  console.error(error);
-  broken();
-}
-
-function broken() {
-  sound.silence();
-  $('broken').hidden = false;
-  $('intro').hidden = $('hud').hidden = $('sound').hidden = true;
-  parts.replaceChildren();
-  state = 'broken';
-}
-
-function currentFace() {
-  if (cam.toPitch > 0.95) return TOP;
-  return ((Math.round(cam.toYaw / QUARTER) % 4) + 4) % 4;
-}
-
-function say(text, seconds = 0) {
-  if (caption.textContent !== text) caption.textContent = text;
-  noteUntil = seconds ? time + seconds : 0;
-}
-function hint(face = currentFace()) {
-  if (face !== TOP) return say(locks[face].solved ? 'This side is finished with you.' : HINTS[face]);
-  const n = locks.filter(l => l.solved).length;
-  if (n === 4) return say('Press the seal and don’t let go.');
-  say(`Four bolts hold the lid. ${['None are', 'One is', 'Two are', 'Three are'][n]} drawn.`);
-}
-
-// Buttons for the parts on the side facing the camera.
-let shownFace = -1, wantFocus = false;
-function layParts(face) {
-  shownFace = face;
-  const refocus = wantFocus || parts.contains(document.activeElement);
-  wantFocus = false;
-  parts.replaceChildren();
-  $('lid').textContent = face === TOP ? 'Look at the locks' : 'Look at the lid';
-  const count = [4, 6, 5, 9, 1][face];
-  for (let i = 0; i < count; i++) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    b.dataset.part = i;
-    b.addEventListener('focus', () => { if (b.matches(':focus-visible')) scene.hover = [face, i]; });
-    b.addEventListener('blur', () => { scene.hover = null; });
-    if (face === TOP) sealKeys(b);
-    else b.addEventListener('click', () => press(face, i));
-    parts.append(b);
-  }
-  if (face === 2) parts.prepend(parts.lastChild); // hear it before answering it
-  label();
-  if (refocus) parts.firstElementChild.focus();
-}
-// Hold Enter or Space, like the mouse. Screen readers can only click, so a click starts it and another stops it.
-function sealKeys(b) {
-  const isHoldKey = e => e.key === 'Enter' || e.key === ' ';
-  b.addEventListener('keydown', e => {
-    if (!isHoldKey(e)) return;
-    e.preventDefault();
-    if (!e.repeat) startHold();
+async function load() {
+  gl = new Renderer(canvas);
+  const get = async (f, kind) => { const r = await fetch(`data/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
+  const [stars, galaxies, quasars, names, near, earth] = await Promise.all([
+    get('stars.bin', 'arrayBuffer'), get('galaxies.bin', 'arrayBuffer'), get('quasars.bin', 'arrayBuffer'),
+    get('named.json', 'json'), get('nearby.json', 'json'), get('earth.json', 'json')]);
+  named = names;
+  const g = galaxy(), rnd = random(3);
+  // The rest of the neighbourhood. Andromeda, Triangulum and the two clouds are drawn on their own.
+  const own = ['MESSIER031', 'MESSIER033'], list = near.filter(n => !own.includes(n[0]));
+  nearby = Object.fromEntries(near.map(n => [n[0], n]));
+  const soft = list.flatMap(([, x, y, z, size, mag, type]) => {
+    const old = type <= 0, bright = clamp((-mag - 6) / 14, 0.12, 1);
+    return [x, y, z, Math.max(3500, size * 1.5), 0.5 + bright * 0.6, ...(old ? [1.0, 0.80, 0.58] : [0.68, 0.79, 1.0])];
   });
-  b.addEventListener('keyup', e => {
-    if (!isHoldKey(e)) return;
-    e.preventDefault();
-    stopHold();
+  // The two clouds up close, as loose handfuls of stars.
+  const loose = ['LMC', 'SMC'].flatMap((n, k) => {
+    const [, x, y, z, size] = nearby[n], out = [];
+    for (let i = 0; i < 1500 - k * 700; i++) {
+      const p = [0, 1, 2].map(() => (rnd() + rnd() + rnd() - 1.5) * size * 0.32);
+      out.push(x + p[0], y + p[1], z + p[2] * 0.6, i % 9 ? 60 : 5000, i % 9 ? 0.3 : 0.018, ...(i % 31 ? [0.74, 0.83, 1.0] : [1.0, 0.4, 0.5]));
+    }
+    return out;
   });
-  b.addEventListener('blur', () => { if (!drag) stopHold(); }); // a mouse press on the seal also blurs this
-  b.addEventListener('click', () => holding ? stopHold() : startHold());
-}
-function label() {
-  const face = shownFace, lock = locks[face];
-  for (const b of parts.children) {
-    const i = +b.dataset.part;
-    let text;
-    if (face === 0) {
-      const n = lock.notch(i);
-      text = `Ring ${i + 1} from the outside, ${n ? `${8 - n} notch${n === 7 ? '' : 'es'} from the crack` : 'in line'}`;
-    } else if (face === 1) text = `Tooth ${i + 1}, ${lock.out[i] ? 'pulled' : 'in the gum'}`;
-    else if (face === 2) text = i === 4 ? 'Hear it knock' : `Knock ${PLATE_NAMES[i]}`;
-    else if (face === 3) {
-      const t = lock.cells[i], where = p => `row ${Math.floor(p / 3) + 1}, column ${p % 3 + 1}`;
-      text = t === Tiles.GAP && !lock.solved ? `Gap at ${where(i)}` : `Tile at ${where(i)}, belongs at ${where(t)}`;
-    } else text = locks.every(l => l.solved) ? 'Press the seal and hold' : 'The seal, bolted down';
-    b.setAttribute('aria-label', text);
+  mesh = {
+    stars: gl.starMesh(new Uint8Array([...sunAsStar(), ...new Uint8Array(stars)])),
+    galaxies: gl.dotMesh(galaxies), quasars: gl.dotMesh(quasars), web: gl.dotMesh(web()),
+    haze: gl.cloudMesh(g.haze), dust: gl.cloudMesh(g.dust), glitter: gl.cloudMesh(g.stars),
+    nearby: gl.cloudMesh(new Float32Array(soft)), clouds: gl.cloudMesh(new Float32Array(loose)),
+  };
+  gl.earthMap(drawEarth(earth));
+  for (const l of LANDMARKS) {
+    if (l.star) l.at = named[l.star];
+    if (l.near) l.at = nearby[l.near].slice(1, 4);
+    if (l.at?.some(v => !Number.isFinite(v)) || (!l.at && !l.body)) throw new Error(`No position for ${l.name}`);
   }
 }
+function sunAsStar() {
+  const b = new DataView(new ArrayBuffer(16));
+  b.setInt16(12, 483, true); b.setInt16(14, 650, true);
+  return new Uint8Array(b.buffer);
+}
 
-function press(face, i) {
-  if (state !== 'play') return;
-  if (face === TOP) return;
-  const lock = locks[face];
-  if (lock.solved) return;
-  if (face === 0) { lock.press(i); sound.ratchet(); }
-  if (face === 1) { lock.press(i); sound.squelch(); }
-  if (face === 2) { if (i === 4) return playKnocks(); if (!answer(i)) return; }
-  if (face === 3) {
-    if (lock.press(i)) sound.slide();
-    else {
-      sound.stuck();
-      say('Only the tiles beside the gap can move.', 3);
+// ---- Where the planets are
+
+const toGal = v => sky.times(sky.ECL_TO_GAL, v).map(x => x * AU);
+function placeBodies(now) {
+  const earth = sky.planet('Earth', now), moon = sky.moon(now);
+  bodies = { earthAU: earth, Sun: [0, 0, 0] };
+  for (const n of sky.PLANETS) bodies[n] = toGal(sky.planet(n, now));
+  const m = toGal(moon);
+  bodies.moonAway = m;
+  bodies.Moon = bodies.Earth.map((v, i) => v + m[i]);
+  bodies.ground = sky.galToGround(now);
+  const hour = Math.floor(now / 3600000);
+  if (hour === orbitHour) return;
+  orbitHour = hour;
+  for (const o of [...Object.values(orbits ?? {}), moonPath]) if (o) gl.gl.deleteVertexArray(o.vao);
+  // Each path is brightest just behind the planet and fades towards where it is going.
+  orbits = Object.fromEntries(sky.PLANETS.map(n => {
+    const path = sky.orbit(n, now, 360), p = sky.planet(n, now);
+    let k = 0, best = 9e9;
+    path.forEach((q, i) => { const d = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]); if (d < best) { best = d; k = i; } });
+    const loop = [p, ...Array.from({ length: 357 }, (_, i) => path[(k + 2 + i) % 360]), p];
+    return [n, gl.lineMesh(new Float32Array(loop.flatMap((q, i) => [...sky.times(sky.ECL_TO_GAL, q), i / (loop.length - 1)])))];
+  }));
+  const month = Array.from({ length: 241 }, (_, i) => new Date(+now - (1 - i / 240) * 27.32 * 86400000));
+  moonPath = gl.lineMesh(new Float32Array(month.flatMap((d, i) => [...sky.times(sky.ECL_TO_GAL, sky.moon(d)), i / 240])));
+}
+
+// ---- Drawing
+
+const TILTED = {   // pointing of the two big spirals: tilt and turn on the sky, in radians
+  MESSIER031: { size: 1.45, tilt: 1.34, turn: 0.66, gain: 1.0 },
+  MESSIER033: { size: 0.55, tilt: 0.95, turn: 0.40, gain: 0.9 },
+};
+const chain = (v, axes) => axes.flatMap(a => v.turn(a));   // the axes as seen on screen, column by column
+
+function draw(now) {
+  const { log, D } = view, on = (a, b, c, d) => smooth(a, b, log) * (c === undefined ? 1 : 1 - smooth(c, d, log));
+  const rot = view.rot, origin = view.seen([0, 0, 0]);
+  gl.begin(view);
+
+  // The far universe
+  let k = on(9.4, 10.6);
+  if (k > 0) {
+    gl.sphere(2, { centre: origin, radius: 4.62e10 / D, ground: view.rows.flat(), gain: k });
+    gl.dots(mesh.web, { rot, off: origin, scale: 4.55e10 / D, gain: k * 0.7 }, { slab: 0.07, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.03, 0.10] });
+  }
+  k = on(9.4, 9.9, 10.2, 11.0);
+  if (k > 0) gl.dots(mesh.web, { rot, off: origin, scale: 6e9 / D, gain: k * 0.35 }, { slab: 0.12, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.10, 0.19] });
+  k = on(8.6, 9.8);
+  if (k > 0) gl.dots(mesh.quasars, { rot, off: origin, scale: 4.7e10 / D, gain: k * 0.30 }, { size: 0.0030, min: 1.2, max: 6, a: [1.0, 0.86, 0.62], b: [1.0, 0.50, 0.26] });
+
+  // Mapped galaxies
+  k = on(5.8, 7.1);
+  if (k > 0) {
+    const tint = on(8.0, 8.7, 9.7, 10.3), u = 1.05e9;
+    gl.dots(mesh.galaxies, { rot, off: origin, scale: u / D, gain: k * mix(0.42, 0.05, on(9.0, 9.9)) * mix(1, 0.01, on(9.9, 11)) },
+      { size: 0.0030, min: 1.2, max: 6, a: [0.42, 0.56, 1.0], b: [0.72, 0.76, 0.98], region: [...sky.polar(322, -4, 190e6 / u), 255e6 / u * (tint > 0.02 ? 1 : 0)], regionCol: [mix(0.6, 2.4, tint), mix(0.68, 1.35, tint), mix(1.0, 0.42, tint)] });
+  }
+  k = on(5.2, 6.2, 7.9, 8.6);
+  if (k > 0) {
+    gl.clouds(mesh.nearby, { rot, off: origin, scale: 1 / D, gain: k }, 5, 60);
+    for (const [name, t] of Object.entries(TILTED)) {
+      const at = nearby[name].slice(1, 4), place = { rot: chain(view, sky.facing(t, at)), off: view.seen(at), scale: t.size / D, gain: k * t.gain * 3.5 };
+      gl.clouds(mesh.haze, place, 1, 40);
+      gl.clouds(mesh.glitter, { ...place, gain: place.gain * 0.5 }, 1, 6, 0.3);
     }
   }
-  label();
-  if (lock.solved) solved(face);
-}
+  k = on(3.8, 4.8, 6.6, 7.2);
+  if (k > 0) gl.clouds(mesh.clouds, { rot, off: origin, scale: 1 / D, gain: k }, 1, 40);
 
-function playKnocks(delay = 0) {
-  const lock = locks[2];
-  lock.restart();
-  $('heard').textContent = '';
-  playback = { seq: lock.sequence, next: 0, at: time + delay };
-  say(`Listen. ${['Three', 'Four', 'Five'][lock.round]} knocks.`);
-}
-function answer(i) {
-  if (playback) {
-    say('Let it finish knocking.', 2);
-    return false;
+  // The Milky Way, from outside and then from within
+  const inside = 1 - smooth(3.6, 4.6, log);
+  if (inside > 0) gl.soft(() => gl.sphere(3, { centre: [0, 0, -1], radius: 1, ground: view.rows.flat(), gain: inside * 0.10 }));
+  k = (1 - smooth(7.4, 8.3, log)) * (1 - inside);
+  if (k > 0) {
+    const off = view.seen([sky.TO_CENTRE, 0, 0]);
+    const place = gain => ({ rot, off, scale: 1 / D, gain: gain * k });
+    gl.soft(() => {
+      gl.clouds(mesh.haze, place(1.5), 1, 170);
+      if (log < 6.4) gl.clouds(mesh.dust, { ...place(1), dust: true }, 1, 150);
+    });
+    gl.clouds(mesh.glitter, place(0.9), 1.1, 7);
   }
-  strike(i);
-  const result = locks[2].press(i);
-  if (result === 'wrong') {
-    sound.wrong();
-    say('Wrong. It will knock again.');
-    playKnocks(1.4);
-    say('Wrong. It will knock again.');
-  } else if (result === 'round') {
-    playKnocks(1.4);
-    say('Yes. And again.');
+
+  // Stars. From far off only the nearest few would show, so the view is brightened on the way in.
+  k = 1 - smooth(2.4, 3.5, log);
+  if (k > 0) gl.stars(mesh.stars, { rot, off: origin, scale: 1 / D, gain: k * mix(0.75, 1, smooth(-3, 1, log)) }, D, mix(7.1, 10.4, smooth(-1.5, 1.2, log)));
+
+  // The Solar System
+  if (log < -0.4) {
+    const near = 1 - smooth(-2.0, -0.6, log), sun = view.seen(bodies.Sun);
+    const wide = Math.max(2 * sky.SUN_RADIUS / D / Math.hypot(...sun) * gl.px / gl.dpr, 9);
+    gl.light(sun, Math.min(wide * 6, 400), [1.0, 0.72, 0.40], near * 0.55);
+    gl.light(sun, Math.min(wide * 1.7, 300), [1.0, 0.93, 0.80], near * 2.2, true);
+    const small = 1 - smooth(-6.4, -5.2, log);
+    for (const n of sky.PLANETS) {
+      const [size, colour] = LOOKS[n];
+      const hide = n === 'Earth' ? 1 - earthShown() : 1;
+      if (hide > 0) gl.light(view.seen(bodies[n]), mix(size, size * 0.5, small), colour, near * 1.5 * hide);
+    }
   }
-  return true;
-}
-function strike(i) {
-  scene.pressed[i] = 1;
-  scene.plateGlow[i] = 1;
-  sound.knock(i);
-}
+  const ball = earthShown();
+  if (ball > 0) {
+    const pair = [['Earth', sky.EARTH_RADIUS, 0], ['Moon', sky.MOON_RADIUS, 1]].map(([n, r, kind]) => ({ n, kind, radius: r / D, centre: view.seen(bodies[n]) }));
+    const sunward = view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth)));
+    // Screen to galaxy to ground, column by column
+    const ground = [0, 1, 2].flatMap(c => sky.times(bodies.ground, view.rows[c]));
+    pair.sort((a, b) => a.centre[2] - b.centre[2]);
+    for (const p of pair) {
+      const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
+      if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
+      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground, gain: ball, time: held || still.matches ? 0 : clock });
+    }
+  }
+  gl.finish(fade * (1 - dip));
 
-function solved(face) {
-  solvedCount = locks.filter(l => l.solved).length;
-  sound.bolt();
-  if (face === 1) sound.fall();
-  say(BOLTS[solvedCount - 1], 5);
-  document.title = ['Do not open it', 'Do not open it', 'It heard that', 'It is awake', 'Let it out'][solvedCount];
+  if (log < -1) {
+    const near = (1 - smooth(-2.2, -1.2, log)) * smooth(-6.3, -4.2, log) * fade;
+    if (near > 0) for (const n of sky.PLANETS) gl.line(orbits[n], { rot, off: origin, scale: AU / D }, [...LOOKS[n][1].map(c => c * 0.8), 0.42 * near]);
+    const month = smooth(-8.3, -7.4, log) * (1 - smooth(-5.8, -4.8, log)) * fade;
+    if (month > 0) gl.line(moonPath, { rot, off: view.seen(bodies.Earth), scale: AU / D }, [0.72, 0.72, 0.70, 0.5 * month]);
+  }
 }
+const earthPixels = () => sky.EARTH_RADIUS / view.D * gl.px / gl.dpr;
+const earthShown = () => smooth(0.8, 3, earthPixels());
 
-function startHold() {
-  if (state !== 'play') return;
-  if (!locks.every(l => l.solved)) { sound.stuck(); return hint(TOP); }
-  holding = true;
-  say('Don’t let go.');
-}
-function stopHold() {
-  if (!holding) return;
-  holding = false;
-  if (state === 'play') hint(TOP);
-}
+// ---- Labels
 
-function turn(by) {
-  if (state !== 'play') return;
-  stopHold();
-  if (cam.toPitch > 0.95) cam.toPitch = 0.34;
-  cam.toYaw = (Math.round(cam.toYaw / QUARTER) + by) * QUARTER;
-}
-function toggleLid() {
-  if (state !== 'play') return;
-  stopHold();
-  cam.toPitch = cam.toPitch > 0.95 ? 0.34 : LID_PITCH;
-}
-
-// Pointer: drag to turn the box, click a part to use it.
-let drag = null;
-function rayAt(clientX, clientY) {
-  const w = canvas.clientWidth, h = canvas.clientHeight, t = Math.tan(FOV / 2);
-  const x = (clientX / w * 2 - 1) * t * w / h, y = (1 - clientY / h * 2) * t;
-  const f = view.forward, r = norm(cross(f, [0, 1, 0])), u = cross(r, f);
-  return norm(f.map((v, i) => v + r[i] * x + u[i] * y));
-}
-function pick(e) {
-  const ray = rayAt(e.clientX, e.clientY);
-  let best = null;
-  FACE.forEach((m, face) => {
-    const n = apply(m, [0, 0, 1], 0).slice(0, 3), facing = -dot(n, ray);
-    if (facing < 0.12) return;
-    const depth = face === TOP ? 0.98 : 0.9;
-    const t = (dot(n, view.eye) - depth) / facing;
-    const p = view.eye.map((v, i) => v + ray[i] * t);
-    const x = dot(p, apply(m, [1, 0, 0], 0)), y = dot(p, apply(m, [0, 1, 0], 0));
-    const part = scene.hit(face, x, y);
-    if (part !== null && (!best || t < best.t)) best = { face, part, t };
-  });
-  return best;
-}
-
-canvas.addEventListener('pointerdown', e => {
-  if (state !== 'play' || drag || e.button) return;
-  canvas.setPointerCapture(e.pointerId);
-  const hit = pick(e);
-  drag = { id: e.pointerId, x: e.clientX, y: e.clientY, yaw: cam.toYaw, pitch: cam.toPitch, hit, moved: false };
-  if (hit?.face === TOP) startHold();
+const buttons = LANDMARKS.map(l => {
+  const b = document.createElement('button');
+  b.type = 'button'; b.textContent = l.name; b.hidden = true; b.setAttribute('aria-pressed', 'false');
+  b.addEventListener('click', () => choose(chosen === l ? null : l));
+  $('labels').append(b);
+  return { l, b, w: 0, on: false };
 });
-canvas.addEventListener('pointermove', e => {
-  pointer.x = e.clientX / canvas.clientWidth * 2 - 1;
-  pointer.y = e.clientY / canvas.clientHeight * 2 - 1;
-  if (state !== 'play') return;
-  if (!drag) {
-    const hit = pick(e);
-    scene.hover = hit && [hit.face, hit.part];
-    canvas.classList.toggle('over', Boolean(hit) && !(hit.face < TOP && locks[hit.face].solved));
+let keepOff = [];
+function measure() {
+  keepOff = ['place', 'rail', 'tools', 'title'].map(id => $(id).getBoundingClientRect()).filter(r => r.width);
+}
+function spot(at) {
+  const v = view.seen(at);
+  if (v[2] > -1e-4) return null;
+  const h = innerHeight, k = view.f * h / 2 / -v[2];
+  return [innerWidth / 2 + v[0] * k, h / 2 * (1 - view.lift) - v[1] * k, v];
+}
+function labels() {
+  const taken = [], here = $('here'), us = spot(view.log > -4.8 ? [0, 0, 0] : bodies.Earth), solar = view.log < -2.0;
+  const at = solar ? spot(bodies.Earth) : us, showHere = at && earthPixels() < 14 && view.log < 11.5;
+  here.hidden = !showHere;
+  if (showHere) {
+    here.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
+    here.classList.toggle('flip', at[0] > innerWidth - 150);
+    taken.push([at[0] - 14, at[1] - 28, at[0] + 100, at[1] + 10]);
+  }
+  const earth = view.log < -5 ? spot(bodies.Earth) : null;
+  for (const e of buttons) {
+    const { l, b } = e;
+    let p = s >= l.show[0] && s <= l.show[1] ? spot(l.body ? bodies[l.body] : l.at) : null;
+    if (p && earth && l.body && l.body !== 'Earth') {   // behind the Earth
+      const away = Math.hypot(p[0] - earth[0], p[1] - earth[1]);
+      if (away < earthPixels() * 1.05 && Math.hypot(...p[2]) > Math.hypot(...earth[2])) p = null;
+    }
+    if (p) {
+      if (!e.w) { b.hidden = false; e.w = b.offsetWidth; }
+      // Try the right-hand side of the point, then the left.
+      const [, y] = p, fits = flip => {
+        const x = flip ? p[0] - e.w : p[0], hits = r => x < r[2] && x + e.w > r[0] && y - 16 < r[3] && y + 16 > r[1];
+        return x > 4 && x + e.w < innerWidth - 4 && y > 18 && y < innerHeight - 18
+          && !keepOff.some(r => hits([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4])) && !(l !== chosen && taken.some(hits));
+      };
+      const sides = [e.flip ?? false, !(e.flip ?? false)], flip = sides.find(fits);
+      if (flip === undefined) p = null;
+      else {
+        const x = flip ? p[0] - e.w : p[0];
+        e.flip = flip;
+        taken.push([x, y - 16, x + e.w, y + 16]);
+        b.style.transform = `translate(${x.toFixed(1)}px, ${(p[1] - 16).toFixed(1)}px)`;
+        b.classList.toggle('flip', flip);
+      }
+    }
+    // Never pull a label out from under the keyboard.
+    if (b.hidden === !!p) { if (p || document.activeElement !== b) b.hidden = !p; }
+    b.classList.toggle('gone', !p);
+  }
+}
+
+// ---- The panel
+
+function show(entry) {
+  $('name').textContent = entry.name;
+  $('size').textContent = entry.size;
+  $('text').textContent = entry.text;
+  requestAnimationFrame(measure);
+}
+const announce = t => { if (t !== spoken) $('say').textContent = spoken = t; };
+const say = entry => announce(`${entry.name}. ${entry.size}. ${entry.text}`);
+function choose(l) {
+  chosen = l;
+  for (const e of buttons) e.b.setAttribute('aria-pressed', String(e.l === l));
+  show(l ?? STOPS[stopShown]);
+  say(l ?? STOPS[stopShown]);
+}
+const railButtons = STOPS.map((stop, i) => {
+  const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span');
+  b.type = 'button'; t.textContent = stop.name; b.append(t);
+  b.addEventListener('click', () => travel(i));
+  li.append(b); $('stops').append(li);
+  return b;
+});
+function panel() {
+  if (chosen && (s < chosen.show[0] || s > chosen.show[1])) {
+    chosen = null;
+    for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
+    show(STOPS[stopShown]);
+  }
+  const i = Math.round(s);
+  if (i !== stopShown) {
+    stopShown = i;
+    railButtons.forEach((b, k) => k === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
+    $('home').textContent = i === LAST ? 'See it all again' : 'Take me home';
+    if (!chosen) show(STOPS[i]);
+  }
+  // Say where we are on arrival, but not while it wanders by itself.
+  if (!trip && !roaming && Math.abs(target - s) < 0.02 && !chosen) say(STOPS[i]);
+  $('rail').style.setProperty('--at', (s / LAST).toFixed(4));
+  const widest = Math.min(190, innerWidth * 0.4), perPixel = view.D * 2 / view.f / innerHeight, bar = scaleBar(widest * perPixel);
+  $('bar').style.width = `${(bar.length / perPixel).toFixed(1)}px`;
+  if ($('distance').textContent !== bar.text) $('distance').textContent = bar.text;
+}
+
+// ---- Moving about
+
+function travel(to, quick) {
+  if (chosen) {
+    chosen = null;
+    for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
+    show(STOPS[stopShown]);
+  }
+  guided = true;
+  roaming = !!quick;
+  if (!roaming && Math.abs(to - s) > 0.1) announce(`Travelling to ${STOPS[to].name}`);
+  if (still.matches) { trip = { to, jump: true, t: 0 }; return; }
+  const far = Math.abs(to - s);
+  if (far < 0.01) { trip = null; target = to; return; }
+  trip = { from: s, to, t: 0, length: quick ?? clamp(far * 6.5, 4, 38) };
+}
+function zoom(by) {
+  trip = null;
+  roaming = false;
+  dip = 0;
+  target = clamp(target + by, 0, LAST);
+  if (still.matches) s = target;
+}
+function turn(dx, dy) {
+  guided = false;
+  yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45);
+}
+function touched() {
+  lastTouch = performance.now();
+  wander = 0;
+  document.body.classList.remove('idle');
+}
+
+function move(dt) {
+  if (trip?.jump) {
+    trip.t += dt / 0.35;
+    if (trip.t >= 1 && s !== trip.to) {
+      s = target = trip.to;
+      pitch = PITCHES[s];
+      if (s > 5) yaw = sunny(bodies.earthAU);
+    }
+    dip = trip.t < 1 ? trip.t : Math.max(0, 2 - trip.t);
+    if (trip.t >= 2) { trip = null; dip = 0; }
     return;
   }
-  if (e.pointerId !== drag.id) return;
-  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
-  if (!drag.moved && Math.hypot(dx, dy) > (holding ? 40 : 7)) {
-    drag.moved = true;
-    stopHold();
-    scene.hover = null;
-    canvas.classList.add('dragging');
-  }
-  if (drag.moved) {
-    cam.toYaw = drag.yaw - dx * 0.0075;
-    cam.toPitch = clamp(drag.pitch + dy * 0.006, 0.1, 1.3);
-  }
-});
-function release(e) {
-  if (!drag || e.pointerId !== drag.id) return;
-  const { hit, moved } = drag;
-  drag = null;
-  stopHold();
-  canvas.classList.remove('dragging');
-  if (!moved && hit && e.type === 'pointerup') press(hit.face, hit.part);
-  if (e.pointerType === 'touch') scene.hover = null;
-}
-canvas.addEventListener('pointerup', release);
-canvas.addEventListener('pointercancel', release);
-canvas.addEventListener('lostpointercapture', release);
-canvas.addEventListener('pointerleave', () => { if (!drag && scene) { scene.hover = null; canvas.classList.remove('over'); } });
-canvas.addEventListener('contextmenu', e => e.preventDefault());
-canvas.addEventListener('webglcontextlost', e => {
-  e.preventDefault();
-  if (state === 'end') return;
-  broken();
-  $('broken').firstElementChild.textContent = 'The candle went out. Reload the page to light it again.';
-  $('broken').lastElementChild.hidden = true;
-});
+  if (trip) {
+    trip.t = Math.min(1, trip.t + dt / trip.length);
+    // Ease in, hold a steady pace, ease out.
+    const e = Math.min(0.3, 2.2 / trip.length), top = 1 / (1 - e), t = trip.t;
+    const p = t < e ? top * t * t / 2 / e : t > 1 - e ? 1 - top * (1 - t) ** 2 / 2 / e : top * (t - e / 2);
+    s = target = trip.from + (trip.to - trip.from) * p;
+    if (trip.t >= 1) { s = target = trip.to; trip = null; }
+  } else s += (target - s) * (1 - Math.exp(-dt * 4.5));
 
-$('left').addEventListener('click', () => turn(-1));
-$('right').addEventListener('click', () => turn(1));
-$('lid').addEventListener('click', toggleLid);
-$('sound').addEventListener('click', () => { sound.setMuted(!sound.isMuted()); showSound(); });
-$('begin').addEventListener('click', () => begin(false));
-$('begin-quiet').addEventListener('click', () => begin(true));
-$('again').addEventListener('click', () => location.reload());
+  if (guided) {
+    const i = Math.min(LAST - 1, Math.floor(s));
+    const want = mix(PITCHES[i], PITCHES[i + 1], smooth(0, 1, s - i));
+    pitch += (want - pitch) * (1 - Math.exp(-dt * 1.2));
+    if (s > 5.1) {
+      const goal = sunny(bodies.earthAU), gap = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw));
+      yaw += gap * (1 - Math.exp(-dt * 0.9 * smooth(5.1, 5.6, s)));
+    }
+  }
+  if (!held && !still.matches && !pointers.size) yaw += dt * 0.014 * (guided ? 1 - smooth(5.1, 5.6, s) : 1);
+
+  // Left alone for a minute, it wanders by itself.
+  const alone = (performance.now() - lastTouch) / 1000;
+  if (!held && !still.matches && alone > 60 && !trip && !$('about').open) {
+    if (alone > 65) document.body.classList.add('idle');
+    wander += dt;
+    if (wander > 22) {
+      wander = 0;
+      const here = Math.round(s);
+      travel(here === LAST ? here - 1 : here === 0 ? 1 : here + (Math.random() < 0.55 ? 1 : -1), 13);
+    }
+  }
+}
+
+// ---- Input
+
+const pointers = new Map();
+let pinch = 0;
+canvas.addEventListener('pointerdown', e => {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  canvas.setPointerCapture(e.pointerId);
+  pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  pinch = 0;
+  canvas.classList.add('dragging');
+});
+canvas.addEventListener('pointermove', e => {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  const dx = e.clientX - p[0], dy = e.clientY - p[1];
+  p[0] = e.clientX; p[1] = e.clientY;
+  if (pointers.size === 1) turn(dx * 0.005, dy * 0.005);
+  else if (pointers.size === 2) {
+    const [a, b] = [...pointers.values()], d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+    if (pinch && d > 1) zoom(Math.log2(d / pinch) * 0.55);
+    pinch = d;
+  }
+});
+for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
+  pointers.delete(e.pointerId);
+  pinch = 0;
+  if (!pointers.size) canvas.classList.remove('dragging');
+});
+addEventListener('wheel', e => {
+  if (e.target.closest?.('dialog')) return;
+  e.preventDefault();
+  if (!gl || !running) return;
+  const lines = e.deltaMode === 1 ? 33 : e.deltaMode === 2 ? 400 : 1;
+  zoom(clamp(-e.deltaY * lines, -240, 240) * (e.ctrlKey ? 0.006 : 0.0011));
+}, { passive: false });
 addEventListener('keydown', e => {
-  if (e.altKey || e.ctrlKey || e.metaKey) return;
-  if (e.key === 'ArrowLeft') turn(-1);
-  else if (e.key === 'ArrowRight') turn(1);
-  else if (e.key === 'ArrowUp' && cam.toPitch < 0.95 || e.key === 'ArrowDown' && cam.toPitch > 0.95) toggleLid();
+  const heading = Math.round(trip && !roaming ? trip.to : s);
+  touched();
+  roaming = false;
+  if ($('about').open || e.ctrlKey || e.metaKey || e.altKey || !gl) return;
+  const k = e.key;
+  if (k === '+' || k === '=') zoom(0.12);
+  else if (k === '-' || k === '_') zoom(-0.12);
+  else if (k === 'ArrowLeft') turn(0.08, 0);
+  else if (k === 'ArrowRight') turn(-0.08, 0);
+  else if (k === 'ArrowUp') turn(0, 0.06);
+  else if (k === 'ArrowDown') turn(0, -0.06);
+  else if (k === 'PageDown') travel(Math.min(LAST, heading + 1));
+  else if (k === 'PageUp') travel(Math.max(0, heading - 1));
+  else if (k === 'Escape' && chosen) choose(null);
   else return;
   e.preventDefault();
 });
-document.addEventListener('visibilitychange', () => sound.pause(document.hidden));
+for (const type of ['pointerdown', 'pointermove', 'wheel', 'focusin']) addEventListener(type, touched, { passive: true });
+addEventListener('pointerdown', () => { roaming = false; });
 
-function showSound() { $('sound').textContent = sound.isMuted() ? 'Unmute' : 'Mute'; }
+$('home').addEventListener('click', () => travel(stopShown === LAST ? 0 : LAST));
+$('hold').addEventListener('click', () => {
+  held = !held;
+  if (held) { trip = null; target = s; }
+  $('hold').textContent = held ? 'Drift' : 'Hold still';
+});
+$('sound').addEventListener('click', () => {
+  playing = !playing;
+  playing ? sound.start() : sound.stop();
+  $('sound').textContent = playing ? 'Sound off' : 'Sound on';
+});
+$('more').addEventListener('click', () => $('about').showModal());
+$('close').addEventListener('click', () => $('about').close());
+$('about').addEventListener('click', e => {
+  const r = $('about').getBoundingClientRect();
+  if (e.target === $('about') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('about').close();
+});
+document.addEventListener('visibilitychange', () => { if (playing) sound.pause(document.hidden); last = 0; });
+const setMotion = () => { $('hold').hidden = still.matches; };
+still.addEventListener('change', setMotion);
+addEventListener('resize', measure);
 
-function begin(quiet) {
-  if (state !== 'intro') return;
-  sound.start(quiet);
-  showSound();
-  state = 'play';
-  document.body.classList.remove('waiting');
-  $('intro').hidden = true;
-  $('hud').hidden = $('sound').hidden = false;
-  wantFocus = true;
-  cam.toYaw = 0;
-  cam.toPitch = 0.34;
-}
+// ---- The loop
 
-function openBox() {
-  state = 'opening';
-  openedAt = time;
-  holding = false;
-  scene.hover = null;
-  memory.set();
-  $('story').focus();
-  parts.replaceChildren();
-  $('hud').hidden = true;
-  cam.toPitch = 0.98;
-  cam.toYaw = Math.round(cam.toYaw / QUARTER) * QUARTER;
-  sound.room(0);
-}
-const cues = [
-  [0.3, () => tell('The seal drops into the box.')],
-  [0.9, () => { sound.creak(3); tell('The lid folds open.'); }],
-  [3.6, () => sound.knock(3, 0.5)], // the seal reaches the bottom, much later than it should
-  [3.9, () => tell('Something round is rising out of the dark.')],
-  [6.1, () => { sound.squelch(); tell('It is an eye. It opens, looks left, looks right, and finds you.'); }],
-  [9.7, () => { if (!calm.matches) sound.scream(); }],
-];
-const tell = text => { $('story').textContent = text; };
-let cue = 0;
-function opening(dt) {
-  const t = time - openedAt, e = scene.eye;
-  while (cue < cues.length && t >= cues[cue][0]) cues[cue++][1]();
-  scene.hold = 1;
-  scene.sealDrop = clamp((t - 0.3) / 0.8);
-  scene.open = clamp((t - 0.9) / 3);
-  e.rise = clamp((t - 3.9) / 1.8);
-  const look = t < 6.9 ? [-0.45, 0.1] : t < 7.7 ? [0.5, 0.2] : [0, 0];
-  e.yaw = chase(e.yaw, look[0], 13, dt);
-  e.pitch = chase(e.pitch, look[1], 13, dt);
-  const blink = t > 8.2 && t < 8.34;
-  e.lid = chase(e.lid, t < 6 || blink ? 0 : t < 8.2 ? 0.55 : 0.95, blink ? 40 : 9, dt);
-  e.pupil = chase(e.pupil, t < 7.7 ? 0.32 : t < 9.4 ? 0.12 : 0.46, 5, dt);
-  e.lunge = calm.matches ? 0 : ease((t - 9.65) / 0.22);
-  if (t > 10.15) end();
-}
-function end() {
-  state = 'end';
-  sound.silence();
-  $('sound').hidden = true;
-  tell('Dark.');
-  document.title = 'The box is empty';
-  $('end').hidden = false;
-  const show = (id, ms) => setTimeout(() => {
-    $(id).classList.add('shown');
-    if (id === 'again') $(id).focus();
-  }, ms);
-  show('end-1', 2200);
-  show('end-2', 5000);
-  show('again', 7200);
-}
-
-function frame(now) {
-  if (state === 'broken' || state === 'end') return;
+function frame(t) {
+  if (!running) return;
   requestAnimationFrame(frame);
-  const raw = (now - last) / 1000 || 0;
-  const dt = Math.min(raw, 0.3);
-  last = now;
-  time += dt;
-
-  // Draw fewer pixels on slow machines, and try again if things speed up.
-  if (raw < 3) {
-    frames++;
-    frameTime += raw;
-    if (frameTime > 2) {
-      const average = frameTime / frames;
-      if (average > 0.042 && renderer.quality > 0.45) renderer.quality *= 0.75;
-      else if (average < 0.036 && renderer.quality < 1 && raises++ < 3) renderer.quality = Math.min(1, renderer.quality / 0.75);
-      frames = frameTime = 0;
-    }
-  }
-
-  if (state === 'play') {
-    if (playback && time >= playback.at) {
-      if (playback.next < playback.seq.length) {
-        const i = playback.seq[playback.next++];
-        strike(i);
-        playback.at = time + 0.72;
-      } else {
-        const order = playback.seq.map(i => PLATE_NAMES[i]).join(', ');
-        playback = null;
-        say('Your turn.');
-        $('heard').textContent = `It knocked ${order}.`;
-      }
-    }
-    const face = currentFace();
-    if (face !== shownFace) {
-      layParts(face);
-      if (playback && face !== 2) playback = null;
-      hint(face);
-    } else if (noteUntil && time > noteUntil && !playback) hint();
-    if (holding) {
-      scene.hold = Math.min(1, scene.hold + dt / HOLD_SECONDS);
-      if (scene.hold >= 1) openBox();
-    } else scene.hold = Math.max(0, scene.hold - dt * 1.4);
-  }
-  if (state === 'opening') opening(dt);
-
-  // Camera
-  cam.yaw = chase(cam.yaw, cam.toYaw + (state === 'intro' && !calm.matches ? Math.sin(time * 0.15) * 0.12 : 0), 6, dt);
-  cam.pitch = chase(cam.pitch, cam.toPitch, state === 'opening' ? 1.5 : 6, dt);
-  const aspect = canvas.clientWidth / canvas.clientHeight || 1;
-  const dist = Math.max(6.1, 1.46 / (Math.tan(FOV / 2) * aspect) + 1) * cam.far;
-  cam.low = chase(cam.low, state === 'intro' ? -1.4 : -0.22, 3, dt);
-  cam.far = chase(cam.far, state === 'intro' ? 1.3 : 1, 3, dt);
-  const breath = calm.matches ? 0 : Math.sin(time * 0.7) * 0.012;
-  const target = [0, cam.low, 0];
-  view.eye = [
-    Math.sin(cam.yaw) * Math.cos(cam.pitch) * dist,
-    target[1] + (Math.sin(cam.pitch) + breath) * dist,
-    Math.cos(cam.yaw) * Math.cos(cam.pitch) * dist,
-  ];
-  view.forward = norm(sub(target, view.eye));
-
-  // The candle follows the pointer.
-  pointer.sx = chase(pointer.sx, clamp(pointer.x, -1, 1), 5, dt);
-  pointer.sy = chase(pointer.sy, clamp(pointer.y, -1, 1), 5, dt);
-  const right = norm(cross(view.forward, [0, 1, 0]));
-  const toEye = norm([view.eye[0], 0, view.eye[2]]);
-  const reach = 2.5;
-  view.light = [0, 1, 2].map(i => toEye[i] * reach + right[i] * pointer.sx * 2.3);
-  view.light[1] = 1.75 - pointer.sy * 1.05 + (cam.pitch > 0.8 ? (cam.pitch - 0.8) * 2 : 0) + scene.open * 0.9;
-  const flicker = calm.matches ? 1 : 1 + 0.05 * Math.sin(time * 9.1) * Math.sin(time * 5.3) + 0.035 * Math.sin(time * 23) * Math.sin(time * 3.7);
-  let glow = 58 * (1 - solvedCount * 0.055);
-  if (state === 'opening') {
-    const t = time - openedAt;
-    glow = mix(glow, 52, clamp(t)) * (!calm.matches && t > 9.4 && t < 9.65 ? 0.12 : 1);
-  }
-  view.power = chase(view.power, glow, state === 'opening' && time - openedAt > 9.4 ? 30 : 2.2, dt) * mix(1, flicker, 0.9);
-  view.rim = state === 'opening' ? 0.35 : 1;
-
-  // Something watches from the dark on the far side until the light gets near it.
-  if (solvedCount >= 2 && state === 'play' && cam.pitch < 0.42 && !drag) {
-    if (view.watch < 0.02) view.watchAngle = cam.yaw + Math.PI + (Math.sin(time) > 0 ? 0.42 : -0.42);
-    const seen = Math.abs(pointer.sx) < 0.75 && pointer.sy < -0.35;
-    view.watch = chase(view.watch, seen ? 0 : 1, seen ? 9 : 0.35, dt);
-  } else view.watch = chase(view.watch, 0, 8, dt);
-
-  view.time = time;
-  view.vp = mul(perspective(FOV, aspect, 0.3, 40), lookAt(view.eye, target));
-  scene.gaze = [clamp(pointer.sx * 1.3, -1, 1), clamp(-pointer.sy * 1.3, -1, 1)];
-  scene.calm = calm.matches;
-  scene.update(dt, time, view);
-  renderer.resize();
-  renderer.draw(scene.objects, view);
-  placeParts();
-
-  if (state === 'play' || state === 'opening') {
-    const t = time - openedAt;
-    const rate = state === 'opening' ? (t < 3.5 ? 1.9 : 0) : solvedCount ? 0.7 + solvedCount * 0.12 + scene.hold * 1.2 : 0;
-    sound.ambience(state === 'opening' ? (t < 1 ? 1 : 0) : solvedCount / 4, rate, state === 'opening' ? +(t > 5 && t < 9.4) : solvedCount >= 3 ? 0.8 : 0);
-  }
+  const real = last ? (t - last) / 1000 : 0.016, dt = Math.min(real, 0.05);
+  last = t;
+  clock += dt;
+  fade = Math.min(1, fade + dt / 1.6);
+  // If frames keep coming late, draw fewer pixels.
+  if (real < 0.2) { slow += real; if (++frames === 90) { if (slow / 90 > 0.024 && gl.quality > 0.5) gl.quality = Math.max(0.5, gl.quality * 0.82); slow = frames = 0; } }
+  const now = new Date();
+  placeBodies(now);
+  move(dt);
+  view = look({ s, yaw, pitch, aspect: innerWidth / innerHeight }, bodies.Earth);
+  view.lift = innerWidth <= 720 && innerHeight > innerWidth ? 0.24 : 0;
+  draw(now);
+  labels();
+  panel();
+  if (playing) sound.follow(Math.round(s));
 }
-
-function placeParts() {
-  const w = canvas.clientWidth, h = canvas.clientHeight;
-  for (const b of parts.children) {
-    const c = apply(view.vp, scene.anchor(shownFace, +b.dataset.part));
-    b.style.left = `${(c[0] / c[3] * 0.5 + 0.5) * w}px`;
-    b.style.top = `${(0.5 - c[1] / c[3] * 0.5) * h}px`;
-  }
+function fail(error, words) {
+  console.error(error);
+  running = false;
+  if (playing) sound.stop();
+  if (words) $('why').textContent = words;
+  document.body.className = 'failed';
+  $('broken').hidden = false;
 }
+canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('WebGL context lost', 'The browser took the graphics away. Reload the page to start again.'); });
+
+setMotion();
+load().then(() => {
+  document.body.className = '';
+  lastTouch = performance.now();
+  measure();
+  requestAnimationFrame(frame);
+}).catch(e => fail(e, /WebGL/.test(e.message) ? undefined : 'Part of the map didn’t load. Check your connection and reload the page.'));

@@ -1,341 +1,210 @@
-import { TABLE } from './scratches.js';
-
-// Material numbers, shared with scene.js.
-export const M = {
-  TABLE: 0, WOOD: 1, BRASS: 2, BONE: 3, TILE: 4, FLESH: 5, RING: 6, EYE: 7, LID: 8, WATCHER: 9, PLATE: 10, VOID: 11,
-};
-
-export const depthVert = `#version 300 es
+export const pointVert = `#version 300 es
+precision highp float;
 layout(location=0) in vec3 aPos;
-uniform mat4 uLightVP, uModel;
-void main(){ gl_Position = uLightVP * uModel * vec4(aPos, 1.); }`;
+layout(location=1) in vec2 aData;
+layout(location=2) in vec3 aCol;
+uniform mat3 uRot;      // from the layer's own axes to the screen's
+uniform vec3 uOff;      // the layer's origin as seen from the camera
+uniform float uScale;   // layer units to view units
+uniform vec2 uProj;
+uniform float uLift;    // moves the middle of the picture up, to clear the text on tall screens
+uniform float uPx;      // pixels per view unit at distance one
+uniform float uDpr;
+uniform int uKind;      // 0 stars, 1 dots, 2 clouds
+uniform float uD;       // light-years in one view unit
+uniform float uGain;
+uniform vec4 uSize;     // dots: size, min px, max px. clouds: min px, max px. stars: faintest magnitude
+uniform vec3 uColA, uColB;
+uniform vec4 uRegion;   // a sphere to tint, in layer units
+uniform vec3 uRegionCol;
+uniform vec2 uHole;     // fade out nearer than this to the layer's origin
+uniform float uSlab;    // show mostly a slice this thick, facing the camera, so the pattern isn't buried
+out vec3 vCol;
+flat out float vCore;
 
-export const depthFrag = `#version 300 es
-precision mediump float;
-void main(){}`;
-
-export const vert = `#version 300 es
-layout(location=0) in vec3 aPos;
-layout(location=1) in vec3 aNor;
-uniform mat4 uVP, uModel, uLightVP;
-out vec3 vL, vN, vW;
-out vec4 vS;
-void main(){
-  vec4 w = uModel * vec4(aPos, 1.);
-  vL = aPos; vN = aNor; vW = w.xyz; vS = uLightVP * w;
-  gl_Position = uVP * w;
+vec3 starColour(float bv) {
+  bv = clamp(bv, -0.3, 1.9);
+  return bv < 0.4 ? mix(vec3(0.62, 0.74, 1.0), vec3(1.0, 0.98, 0.95), (bv + 0.3) / 0.7)
+       : bv < 0.9 ? mix(vec3(1.0, 0.98, 0.95), vec3(1.0, 0.85, 0.62), (bv - 0.4) / 0.5)
+       : mix(vec3(1.0, 0.85, 0.62), vec3(1.0, 0.60, 0.34), bv - 0.9);
+}
+void main() {
+  vec3 v = uRot * aPos * uScale + uOff;
+  gl_Position = vec4(v.xy * uProj - vec2(0.0, uLift * v.z), 0.0, -v.z);
+  float dist = max(length(v), 1e-9), px, light = uGain;
+  vCore = 0.0;
+  if (uKind == 0) {
+    float m = aData.x / 100.0 + 5.0 * log(dist * uD / 32.616) / log(10.0);
+    float b = pow(10.0, 0.4 * (uSize.x - m) * 0.62);
+    px = (1.5 + 1.35 * log2(1.0 + b * 0.22)) * uDpr;
+    px = min(px, 13.0 * uDpr);
+    light *= min(b * 0.16, 2.2) * smoothstep(0.0, 0.02, dist);
+    vCol = starColour(aData.y / 1000.0) * light;
+    vCore = 1.0;
+  } else if (uKind == 1) {
+    float want = uSize.x * uPx / dist * (0.6 + aData.x);
+    px = clamp(want, uSize.y * uDpr, uSize.z * uDpr);
+    light *= (0.25 + aData.x * 1.1) * min(1.0, 0.3 + want / px) * smoothstep(0.02, 0.12, dist);
+    if (uHole.y > 0.0) light *= smoothstep(uHole.x, uHole.y, length(aPos));
+    if (uSlab > 0.0) { float z = (uRot * aPos).z / uSlab; light *= 0.035 + exp(-z * z); }
+    vCol = mix(uColA, uColB, aData.y);
+    if (uRegion.w > 0.0) vCol = mix(vCol, uRegionCol, 1.0 - smoothstep(uRegion.w * 0.75, uRegion.w * 1.1, distance(aPos, uRegion.xyz)));
+    vCol *= light;
+  } else {
+    float want = aData.x * uScale * uPx / dist;
+    px = clamp(want, uSize.x * uDpr, uSize.y * uDpr);
+    float r = want / px;
+    light *= aData.y * min(1.0, r * r) * (1.0 - smoothstep(1.5, 5.0, r));
+    vCol = aCol * light;
+  }
+  gl_PointSize = light < 0.0004 ? 0.0 : px;
+  if (light < 0.0004) gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
 }`;
 
-export const frag = `#version 300 es
+export const pointFrag = `#version 300 es
 precision highp float;
-precision highp sampler2DShadow;
-in vec3 vL, vN, vW;
-in vec4 vS;
-out vec4 outColor;
-uniform mat4 uModel;
-uniform vec3 uEye, uLight, uForward;
-uniform float uPower, uTime, uRim;
-uniform int uMat;
-uniform vec4 uP;
-uniform float uSeed, uHot, uGlow;
-uniform vec2 uGaze;
-uniform float uLid, uPupil;
-uniform sampler2DShadow uShadow;
-uniform sampler2D uScratch;
+in vec3 vCol;
+flat in float vCore;
+uniform bool uDust;
+out vec4 o;
+void main() {
+  vec2 q = gl_PointCoord * 2.0 - 1.0;
+  float r = dot(q, q);
+  if (r > 1.0) discard;
+  float edge = (1.0 - r) * (1.0 - r), a = mix(exp(-r * 2.2), exp(-r * 6.0) + 0.05, vCore) * edge;
+  o = uDust ? vec4(0.0, 0.0, 0.0, vCol.r * a) : vec4(vCol * a, 0.0);
+}`;
 
-// Random numbers from integer math, so cells that share a corner always agree on its value.
-// The multipliers are the fractions of the golden ratio, root 3 and root 5, scaled to 32 bits.
-float corner(ivec2 v){
-  uint h = uint(v.x) * 2654435769u + uint(v.y) * 3144134277u;
-  h = (h ^ (h >> 15)) * 1013904243u;
-  h = (h ^ (h >> 13)) * 2654435769u;
-  return float((h ^ (h >> 16)) & 16777215u) / 16777216.;
+export const flatVert = `#version 300 es
+precision highp float;
+const vec2 P[3] = vec2[3](vec2(-1, -1), vec2(3, -1), vec2(-1, 3));
+out vec2 vAt;
+void main() { vAt = P[gl_VertexID]; gl_Position = vec4(vAt, 0.0, 1.0); }`;
+
+export const NOISE = `
+uint mix32(uint h) { h ^= h >> 16; h *= 0x7feb352du; h ^= h >> 15; h *= 0x846ca68bu; h ^= h >> 16; return h; }
+float hash(ivec3 p) { return float(mix32(uint(p.x) * 73856093u ^ uint(p.y) * 19349663u ^ uint(p.z) * 83492791u) >> 8) / 16777215.0; }
+float noise(vec3 p) {
+  ivec3 i = ivec3(floor(p)); vec3 f = fract(p); f = f * f * f * (f * (f * 6.0 - 15.0) + 10.0);
+  return mix(mix(mix(hash(i), hash(i + ivec3(1,0,0)), f.x), mix(hash(i + ivec3(0,1,0)), hash(i + ivec3(1,1,0)), f.x), f.y),
+             mix(mix(hash(i + ivec3(0,0,1)), hash(i + ivec3(1,0,1)), f.x), mix(hash(i + ivec3(0,1,1)), hash(i + ivec3(1,1,1)), f.x), f.y), f.z);
 }
-float hash(vec2 p){ return corner(floatBitsToInt(p + .5)); }
-float noise(vec2 p){
-  ivec2 i = ivec2(floor(p));
-  vec2 f = fract(p); f = f * f * f * (f * (f * 6. - 15.) + 10.);
-  return mix(mix(corner(i), corner(i + ivec2(1,0)), f.x), mix(corner(i + ivec2(0,1)), corner(i + ivec2(1,1)), f.x), f.y);
-}
-float fbm(vec2 p){
-  float a = .5, s = 0.;
-  for (int i = 0; i < 4; i++) { s += a * noise(p); p = p * 2.03 + 17.1; a *= .5; }
-  return s;
-}
-float seg(vec2 p, vec2 a, vec2 b){
-  vec2 q = p - a, d = b - a;
-  return length(q - d * clamp(dot(q, d) / max(dot(d, d), 1e-4), 0., 1.));
-}
-// One made-up letter in a cell from -1 to 1.
-float glyph(vec2 q, float s){
-  float d = 9.;
-  vec2 last = floor(vec2(hash(vec2(s, 1.7)), hash(vec2(s, 9.1))) * 3.) - 1.;
-  for (int i = 0; i < 4; i++) {
-    float k = float(i);
-    vec2 next = floor(vec2(hash(vec2(s + k, 3.3)), hash(vec2(s + k, 7.9))) * 3.) - 1.;
-    d = min(d, seg(q, last * .72, next * .72));
-    last = next;
+float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }`;
+
+// Spheres are drawn by asking, for each pixel, where the line of sight meets them.
+export const bodyFrag = `#version 300 es
+precision highp float;
+in vec2 vAt;
+uniform vec2 uProj;
+uniform float uLift;
+uniform vec3 uCentre;     // from the camera, in view units
+uniform float uRadius;
+uniform float uPx;
+uniform int uBody;        // 0 Earth, 1 Moon, 2 the edge of the observable universe, 3 the Milky Way across our sky
+uniform vec3 uSun;
+uniform mat3 uGround;     // from the screen's axes to ones fixed to the body
+uniform float uGain, uTime;
+uniform sampler2D uMap;
+out vec4 o;
+${NOISE}
+void main() {
+  vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
+  if (uBody == 3) {
+    vec3 g = uGround * d;
+    float l = atan(g.y, g.x), b = asin(clamp(g.z, -1.0, 1.0)), toward = 0.5 + 0.5 * cos(l);
+    float rough = fbm(g * 5.0), fine = fbm(g * 17.0);
+    float band = exp(-pow(abs(b) / (0.12 + 0.08 * toward), 1.4)) * (0.22 + 0.78 * toward * toward) * (0.55 + 0.9 * rough);
+    float bulge = exp(-l * l / 0.13 - b * b / 0.035);
+    float lane = smoothstep(0.40, 0.62, fbm(g * vec3(6.0, 6.0, 15.0) + 2.0) + 0.12 * (fine - 0.5)) * exp(-pow(abs(b - 0.015) / (0.07 + 0.05 * toward), 2.0));
+    vec3 c = band * mix(vec3(0.34, 0.48, 0.90), vec3(1.0, 0.74, 0.50), toward * toward) + bulge * vec3(1.0, 0.74, 0.46) * 0.9;
+    c *= (1.0 - 0.86 * lane) * (0.75 + 0.5 * fine);
+    c *= c * 1.5;
+    vec2 q = vec2(l + 1.387, b + 0.574); c += vec3(0.6, 0.68, 0.9) * 0.16 * exp(-dot(q, q) * 1000.0) * (0.5 + fine);
+    q = vec2(l + 0.998, b + 0.773); c += vec3(0.6, 0.68, 0.9) * 0.12 * exp(-dot(q, q) * 2600.0) * (0.5 + fine);
+    o = vec4(c * uGain, 0.0);
+    return;
   }
-  return smoothstep(.2, .1, d);
-}
-vec2 flatUV(vec3 p, vec3 n){
-  n = abs(n);
-  return n.z > n.x && n.z > n.y ? p.xy : n.x > n.y ? p.zy : p.xz;
-}
-float crackX(float y){
-  return .045 * (abs(fract(y * 4.3) - .5) * 4. - 1.) + .02 * (abs(fract(y * 11.) - .5) * 4. - 1.);
-}
-float crack(vec2 p){
-  if (p.y < .04) return 0.;
-  float w = .017 + .012 * noise(vec2(p.y * 30., 4.));
-  return smoothstep(w + .006, w - .004, abs(p.x - crackX(p.y)));
-}
-
-struct Surf { vec3 color; float rough, metal, height; vec3 emit; };
-
-Surf wood(vec2 uv, float s, vec3 dark, vec3 light){
-  Surf o;
-  float g = fbm(vec2(uv.x * 1.6 + s * 3.1, uv.y * 13. + s * 7.7 + 1.5 * noise(uv * 2. + s)));
-  float fine = noise(vec2(uv.x * 9. + s, uv.y * 120.));
-  o.color = mix(dark, light, smoothstep(.25, .8, g)) * (.75 + .35 * fine);
-  o.rough = .34 + .25 * g;
-  o.metal = 0.;
-  o.height = g * .010 + fine * .0022;
-  o.emit = vec3(0);
-  return o;
-}
-Surf brass(vec2 uv, float s){
-  Surf o;
-  float t = fbm(uv * 7. + s * 5.), f = fbm(uv * 38. + s);
-  float dirt = smoothstep(.42, .72, t);
-  o.color = mix(vec3(.78,.53,.22), vec3(.16,.13,.075), dirt);
-  o.rough = mix(.27, .7, dirt) + .12 * f;
-  o.metal = mix(1., .55, dirt);
-  o.height = f * .006 + t * .004;
-  o.emit = vec3(0);
-  return o;
-}
-void inlay(inout Surf o, vec2 uv, float mask){
-  Surf b = brass(uv, uSeed + 2.);
-  o.color = mix(o.color, b.color * 1.1, mask);
-  o.rough = mix(o.rough, b.rough, mask);
-  o.metal = mix(o.metal, b.metal, mask);
-  o.height -= mask * .005;
-}
-
-// The eye on the sliding tiles, over the whole face from -1 to 1.
-Surf tileEye(vec2 p, vec2 local){
-  float open = max(uLid, .02);
-  float almond = 1. - pow(abs(p.x) / .93, 2.2);
-  float edge = open * .56 * almond - abs(p.y - .06 * almond * (1. - open));
-  Surf o = wood(local, uSeed, vec3(.045,.012,.008), vec3(.17,.05,.026));
-  float a = atan(p.y, p.x), r = length(p * vec2(1., 1.25));
-  float lash = smoothstep(.035, .012, abs(fract(a * 28. / 6.28318) - .5) / 4.5 * r) * step(.02, -edge) * smoothstep(.62, .7, r + .06 * sin(a * 14.));
-  inlay(o, local, max(lash, smoothstep(.026, .014, abs(edge + .02))));
-  if (edge > 0.) {
-    vec2 q = p - uGaze * vec2(.34, .14);
-    float d = length(q), ang = atan(q.y, q.x);
-    float vein = smoothstep(.62, .8, fbm(vec2(ang * 5., d * 3. + 3.))) * smoothstep(.3, .9, d);
-    o.color = mix(vec3(.74,.65,.48), vec3(.42,.06,.03), vein * .8);
-    float iris = smoothstep(.41, .395, d);
-    vec3 ic = mix(vec3(.30,.17,.03), vec3(.08,.11,.05), fbm(vec2(ang * 7., d * 5.)));
-    ic *= .55 + .9 * noise(vec2(ang * 26., 2.));
-    o.color = mix(o.color, ic * smoothstep(.43, .3, d), iris);
-    o.color = mix(o.color, vec3(.002), smoothstep(uPupil + .015, uPupil - .015, d));
-    o.color *= smoothstep(-.02, .16, edge);
-    o.rough = .16; o.metal = 0.;
-    o.height = .012 * smoothstep(0., .1, edge);
+  float along = dot(uCentre, d), miss = length(uCentre - along * d);
+  float soft = max(along, 1e-6) / uPx;
+  if (uBody == 2) {
+    if (miss > uRadius) discard;
+    float h = sqrt(max(uRadius * uRadius - miss * miss, 0.0));
+    vec3 n = uGround * ((d * (along - h) - uCentre) / uRadius), f = uGround * ((d * (along + h) - uCentre) / uRadius);
+    float rim = pow(miss / uRadius, 14.0) * smoothstep(0.0, 0.01, 1.0 - miss / uRadius);
+    float g = mix(fbm(n * 9.0), fbm(f * 9.0), 0.4);
+    vec3 c = mix(vec3(0.10, 0.20, 0.42), vec3(0.75, 0.42, 0.22), smoothstep(0.38, 0.62, g));
+    o = vec4(c * (0.010 + 0.30 * rim) * uGain, 0.0);
+    return;
   }
-  return o;
-}
-
-Surf surface(vec3 p, vec3 n){
-  vec2 uv = flatUV(p, n);
-  Surf o;
-  if (uMat == ${M.TABLE}) {
-    vec2 w = vW.xz + (p.xz - vL.xz);
-    float plank = floor(w.y / .82 + .5), gap = min(fract(w.y / .82 + .5), 1. - fract(w.y / .82 + .5)) * .82;
-    o = wood(w * .8, plank + 40., vec3(.020,.013,.009), vec3(.080,.050,.031));
-    o.rough = .62 + .2 * noise(w * 3.);
-    vec2 t = w / ${TABLE.toFixed(1)} + .5;
-    float cut = 0.;
-    if (t.x > 0. && t.x < 1. && t.y > 0. && t.y < 1.) cut = texture(uScratch, t).r;
-    o.color = mix(o.color, vec3(.34,.23,.13) * (.6 + .6 * noise(w * 60.)), cut * .85);
-    o.height -= cut * .012;
-    float g = smoothstep(.014, .002, gap);
-    o.color *= 1. - .92 * g; o.height -= g * .02;
-    // An old stain, spreading from under the box.
-    float stain = smoothstep(.12, -.1, length(max(abs(w - vec2(.25,-.1)) - .8, 0.)) - .55 + .7 * (fbm(w * 1.7 + 3.) - .5));
-    o.color = mix(o.color, vec3(.022,.004,.003), stain * .8 * (1. - cut * .7));
-    o.rough = mix(o.rough, .2, stain);
-  } else if (uMat == ${M.WOOD}) {
-    bool tall = uP.x > .5;
-    vec2 g = tall ? uv.yx : uv;
-    o = wood(g, uSeed, vec3(.026,.007,.005), vec3(.125,.031,.017));
-    if (uP.y == 1.) {
-      float cell = .15, k = floor(g.x / cell), side = floor(dot(abs(n), vec3(3., 5., 7.)) + .5);
-      vec2 q = vec2((fract(g.x / cell) - .5) * cell, g.y) / .052;
-      if (abs(g.x) < .6 && abs(q.x) < 1.2 && abs(q.y) < 1.2) inlay(o, uv, glyph(tall ? q.yx : q, k + side * 13. + uSeed * 29.));
-      inlay(o, uv, smoothstep(.005, .002, abs(abs(g.y) - .082)) * step(abs(g.x), .64));
-    } else if (uP.y == 2.) {
-      float m = min(p.y + .77, (-p.y - abs(p.x)) * .7071);
-      inlay(o, uv, smoothstep(.007, .003, abs(m - .075)));
-      vec2 q = vec2(abs(p.x) - .3, p.y + .6) / .05;
-      if (n.z > .7 && max(abs(q.x), abs(q.y)) < 1.2) inlay(o, uv, glyph(q, uSeed * 7. + step(0., p.x)));
-    } else if (uP.y == 3. && n.z > .7) {
-      float c = crack(p.xy) * step(.6, length(p.xy));
-      o.color = mix(o.color, mix(vec3(.6,.5,.34), vec3(.9,.25,.05), uGlow), c);
-      o.height -= c * .008;
-      o.emit = vec3(1.6,.26,.03) * c * uGlow;
-      float r = length(p.xy);
-      inlay(o, uv, smoothstep(.007, .003, abs(r - .752)));
-    }
-  } else if (uMat == ${M.BRASS}) {
-    o = brass(uv, uSeed);
-    if (uP.x > 0. && n.z > .7) {
-      vec2 q = p.xy / uP.x;
-      float cut = max(glyph(q * 1.7, uSeed * 31. + 5.), smoothstep(.05, .02, abs(length(q) - .8)));
-      o.color *= 1. - .82 * cut; o.rough += .3 * cut; o.height -= cut * .01;
-    }
-  } else if (uMat == ${M.RING}) {
-    o = brass(p.xy, uSeed);
-    float r = length(p.xy), mid = (uP.x + uP.y) * .5, half_ = (uP.y - uP.x) * .5;
-    if (n.z > .7) {
-      float a = atan(p.x, p.y) / 6.28318 * uP.z, k = floor(a);
-      float w = mid * 6.28318 / uP.z;
-      vec2 q = vec2((fract(a) - .5) * w, r - mid) / min(half_ * .62, w * .5);
-      float cut = abs(p.x) < .1 && p.y > 0. ? 0. : (max(abs(q.x), abs(q.y)) < 1.2 ? glyph(q, k * 3. + uSeed * 17.) : 0.);
-      cut = max(cut, smoothstep(.006, .003, abs(abs(r - mid) - half_ + .024)));
-      o.color *= 1. - .85 * cut; o.rough += .3 * cut; o.height -= cut * .009;
-      float c = crack(p.xy);
-      o.color = mix(o.color, mix(vec3(.72,.62,.44), vec3(.9,.25,.05), uGlow), c);
-      o.metal *= 1. - c; o.rough = mix(o.rough, .5, c); o.height -= c * .006;
-      o.emit = vec3(1.6,.26,.03) * c * uGlow;
-    }
-  } else if (uMat == ${M.PLATE}) {
-    o = brass(p.xy, uSeed);
-    if (n.z > .7) {
-      vec2 q = p.xy / .36;
-      float cut = glyph(q * 1.75 , uSeed * 53. + 3.);
-      float rim = smoothstep(.03, .012, abs(max(abs(q.x), abs(q.y)) - .84));
-      cut = max(cut, rim);
-      o.color *= 1. - .85 * cut; o.rough += .3 * cut; o.height -= cut * .012;
-      o.emit = vec3(2.6,.52,.07) * cut * uGlow;
-    }
-  } else if (uMat == ${M.BONE}) {
-    float s = fbm(vec2(p.x * 22. + uSeed * 9., p.z * 4.) + p.y * 9.), t = fbm(p.xz * 40. + uSeed);
-    float root = smoothstep(.26, -.08, p.z);
-    o.color = mix(vec3(.70,.60,.42), vec3(.33,.20,.09), smoothstep(.4, .8, s) * .7 + root * .55);
-    o.color = mix(o.color, vec3(.16,.03,.02), smoothstep(.05, -.12, p.z));
-    o.rough = .3 + .3 * s; o.metal = 0.; o.height = s * .006 + t * .002; o.emit = vec3(0);
-  } else if (uMat == ${M.TILE}) {
-    o = tileEye((p.xy + uP.xy) / .77, p.xy + uP.xy);
-  } else if (uMat == ${M.FLESH}) {
-    float f = fbm(uv * 9. + uSeed), g = fbm(uv * 30.);
-    o.color = mix(vec3(.035,.004,.006), vec3(.17,.026,.026), smoothstep(.25, .75, f)) * uP.x;
-    o.rough = .22 + .2 * g; o.metal = 0.; o.height = f * .06 + g * .008; o.emit = vec3(0);
-  } else if (uMat == ${M.EYE}) {
-    float d = acos(clamp(p.z, -1., 1.)), ang = atan(p.y, p.x);
-    float vein = smoothstep(.55, .74, fbm(vec2(ang * 6. + 2. * noise(vec2(d * 9., ang * 2.)), d * 2.6))) * smoothstep(.55, 1.3, d);
-    o.color = mix(vec3(.72,.64,.50), vec3(.45,.03,.02), vein);
-    float fib = noise(vec2(ang * 30., d * 4.)) * .6 + .4 * noise(vec2(ang * 70., d * 9.));
-    vec3 ic = mix(vec3(.10,.06,.012), vec3(.62,.36,.06), fib) * smoothstep(.58, .44, d);
-    o.color = mix(o.color, ic, smoothstep(.57, .54, d));
-    o.color = mix(o.color, vec3(.001), smoothstep(uPupil + .02, uPupil - .02, d));
-    o.rough = .09; o.metal = 0.; o.height = 0.; o.emit = vec3(0);
-  } else if (uMat == ${M.LID}) {
-    float f = fbm(p.xy * 6. + 4.), g = fbm(p.xy * vec2(9., 34.));
-    float open = uLid * .8 * sqrt(max(0., 1. - pow(abs(p.x) / .97, 2.4)));
-    if (p.z > 0. && abs(p.y) < open) discard;
-    float lip = smoothstep(.16, 0., abs(p.y) - open) * step(0., p.z);
-    o.color = mix(vec3(.13,.05,.04), vec3(.27,.13,.095), f);
-    o.color = mix(o.color, vec3(.2,.022,.02), lip);
-    o.rough = mix(.45, .18, lip); o.metal = 0.; o.height = g * .05 + f * .03; o.emit = vec3(0);
-  } else if (uMat == ${M.WATCHER}) {
-    o.color = vec3(0); o.rough = 1.; o.metal = 0.; o.height = 0.;
-    o.emit = vec3(.85,.62,.2) * uGlow;
+  float cover = clamp((uRadius - miss) / soft + 0.5, 0.0, 1.0);
+  // Air glowing past the edge of the globe
+  vec3 halo = vec3(0.0);
+  if (uBody == 0 && along > 0.0) {
+    float above = max(miss / uRadius - 1.0, 0.0), lit = smoothstep(-0.30, 0.6, dot(normalize(d * along - uCentre), uSun));
+    halo = vec3(0.13, 0.32, 0.80) * exp(-above * 48.0) * smoothstep(0.14, 0.02, above) * lit * 0.55;
+  }
+  if (cover <= 0.0) {
+    if (uBody == 1 || along < 0.0) discard;
+    o = vec4(halo * uGain, 0.0);
+    return;
+  }
+  float h = sqrt(max(uRadius * uRadius - miss * miss, 0.0));
+  vec3 n = normalize(d * (along - h) - uCentre), g = uGround * n;
+  float sun = dot(n, uSun), face = max(dot(n, -d), 0.0);
+  vec3 c;
+  if (uBody == 1) {
+    float seas = smoothstep(0.46, 0.60, fbm(g * 2.3 + 3.0)), rough = fbm(g * 16.0);
+    c = mix(vec3(0.46, 0.45, 0.43), vec3(0.20, 0.20, 0.21), seas) * (0.72 + 0.5 * rough) * (max(sun, 0.0) * 1.3 + 0.006);
   } else {
-    o.color = vec3(.002); o.rough = 1.; o.metal = 0.; o.height = 0.; o.emit = vec3(0);
+    vec2 at = vec2(atan(g.y, g.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / 3.1415927);
+    vec3 m = texture(uMap, at).rgb;
+    float lat = abs(g.z), grain = fbm(g * 14.0);
+    float land = smoothstep(0.15, 0.35, m.r), dry = smoothstep(0.52, 0.95, m.r + (grain - 0.5) * 0.25);
+    vec3 green = mix(vec3(0.045, 0.115, 0.035), vec3(0.13, 0.17, 0.065), smoothstep(0.2, 0.7, grain));
+    green = mix(green, vec3(0.17, 0.17, 0.11), smoothstep(0.82, 0.95, lat));
+    vec3 ground = mix(green, vec3(0.50, 0.37, 0.21) * (0.7 + 0.6 * grain), dry);
+    ground = mix(ground, vec3(0.86, 0.90, 0.94), max(m.g, smoothstep(0.955, 0.98, lat + (grain - 0.5) * 0.05)));
+    vec3 sea = mix(vec3(0.008, 0.035, 0.095), vec3(0.02, 0.09, 0.15), smoothstep(0.35, 0.7, fbm(g * 4.0)));
+    sea = mix(sea, vec3(0.75, 0.83, 0.90), smoothstep(0.965, 0.985, g.z + (grain - 0.5) * 0.05));
+    float day = smoothstep(-0.10, 0.22, sun), glare = pow(max(dot(reflect(d, n), uSun), 0.0), 55.0);
+    c = mix(sea + vec3(1.0, 0.92, 0.80) * glare * 0.05, ground, land) * (max(sun, 0.0) * 1.55 + 0.006);
+    vec3 q = g * 3.1 + vec3(uTime * 0.004, 0.0, 0.0);
+    float cloud = fbm(q * vec3(1.0, 1.0, 1.9) + 1.7 * fbm(q * 1.4));
+    cloud = smoothstep(0.80, 1.12, cloud + 0.28);
+    c = mix(c, vec3(0.94, 0.96, 1.0) * (max(sun, 0.0) * 0.95 + 0.008), cloud * 0.85);
+    c += vec3(1.0, 0.66, 0.30) * m.b * m.b * (1.0 - day) * (1.0 - cloud * 0.7) * 0.9;
+    float air = pow(1.0 - face, 3.0);
+    c += vec3(0.13, 0.32, 0.80) * (0.035 + air * 0.62) * smoothstep(-0.2, 0.6, sun);
+    c += vec3(0.75, 0.28, 0.10) * air * smoothstep(0.2, 0.0, abs(sun + 0.02)) * 0.16;
   }
-  return o;
-}
+  o = vec4((c * cover + halo * (1.0 - cover)) * uGain, cover);
+}`;
 
-vec3 shade(vec3 n, vec3 v, vec3 l, Surf s){
-  vec3 h = normalize(l + v);
-  float nl = max(dot(n, l), 0.), nv = max(dot(n, v), .02), nh = max(dot(n, h), 0.), vh = max(dot(v, h), 0.);
-  float a = s.rough * s.rough, a2 = a * a, d = nh * nh * (a2 - 1.) + 1.;
-  float D = a2 / (3.14159 * d * d), k = a * .5 + .02;
-  float G = 1. / (4. * (nl * (1. - k) + k) * (nv * (1. - k) + k));
-  vec3 f0 = mix(vec3(.045), s.color, s.metal);
-  vec3 F = f0 + (1. - f0) * pow(1. - vh, 5.);
-  return ((1. - F) * (1. - s.metal) * s.color / 3.14159 + D * G * F) * nl;
-}
+export const lineVert = `#version 300 es
+precision highp float;
+layout(location=0) in vec3 aPos;
+layout(location=1) in float aAge;
+uniform mat3 uRot; uniform vec3 uOff; uniform float uScale; uniform vec2 uProj; uniform float uLift;
+out float vAge;
+void main() { vec3 v = uRot * aPos * uScale + uOff; vAge = aAge; gl_Position = vec4(v.xy * uProj - vec2(0.0, uLift * v.z), 0.0, -v.z); }`;
+export const lineFrag = `#version 300 es
+precision highp float;
+in float vAge; uniform vec4 uCol; out vec4 o;
+void main() { float a = uCol.a * mix(0.22, 1.0, vAge * vAge); o = vec4(uCol.rgb * a, a); }`;
 
-float shadow(float nl){
-  vec3 q = vS.xyz / vS.w * .5 + .5;
-  if (q.x < 0. || q.y < 0. || q.x > 1. || q.y > 1. || q.z > 1.) return 1.;
-  q.z -= mix(.0022, .0005, nl);
-  float s = 0., turn = hash(gl_FragCoord.xy) * 6.28318;
-  mat2 r = mat2(cos(turn), sin(turn), -sin(turn), cos(turn));
-  for (int i = 0; i < 12; i++) {
-    float k = float(i), rad = sqrt((k + .5) / 12.) * .0052;
-    s += texture(uShadow, vec3(q.xy + r * vec2(cos(k * 2.4), sin(k * 2.4)) * rad, q.z));
-  }
-  return s / 12.;
-}
+export const addFrag = `#version 300 es
+precision highp float;
+in vec2 vAt; uniform sampler2D uImage; out vec4 o;
+void main() { o = vec4(texture(uImage, vAt * 0.5 + 0.5).rgb, 0.0); }`;
 
-float occlusion(vec3 n){
-  if (uMat == ${M.WATCHER}) return 1.;
-  if (uMat == ${M.TABLE}) return 1. - .85 * exp(-3.2 * length(max(abs(vW.xz) - 1., 0.)));
-  vec3 a = abs(vW);
-  float big = max(a.x, max(a.y, a.z)), mid = big == a.x ? max(a.y, a.z) : big == a.y ? max(a.x, a.z) : max(a.x, a.y);
-  float wall = mix(1., smoothstep(-.02, .3, .78 - mid), clamp((1. - big) * 3.4, 0., .75));
-  float inside = uMat == ${M.EYE} || uMat == ${M.LID} ? mix(.25, 1., smoothstep(.2, 1.1, vW.y)) : smoothstep(.5, .72, big);
-  return wall * inside * (.55 + .45 * smoothstep(-1., .1, vW.y + n.y));
-}
-
-void main(){
-  vec3 N = normalize(vN);
-  vec3 T = normalize(abs(N.z) > .7 ? cross(vec3(0,1,0), N) : cross(vec3(0,0,1), N)), B = cross(N, T);
-  Surf s = surface(vL, N);
-  const float e = .0022;
-  float hx = surface(vL + T * e, N).height, hy = surface(vL + B * e, N).height;
-  vec3 nl_ = normalize(N - (T * (hx - s.height) + B * (hy - s.height)) / e * .62 * smoothstep(.02, .004, fwidth(vL.x) + fwidth(vL.y) + fwidth(vL.z)));
-  vec3 n = normalize(mat3(uModel) * nl_);
-  vec3 v = normalize(uEye - vW);
-  if (dot(n, v) < 0. && uMat != ${M.TABLE}) n = normalize(n - 1.02 * dot(n, v) * v);
-  s.rough = clamp(s.rough, .06, 1.);
-
-  vec3 L = uLight - vW;
-  float d2 = dot(L, L);
-  vec3 l = L / sqrt(d2);
-  float ao = occlusion(n);
-  // The inside of the box swallows light.
-  float swallow = 1.;
-  if ((uMat == ${M.WOOD} || uMat == ${M.FLESH}) && max(abs(vW.x), abs(vW.z)) < .71 && vW.y < .8) swallow = .03 + .22 * smoothstep(-.1, .85, vW.y);
-  vec3 candle = vec3(1., .57, .25) * uPower / d2;
-  vec3 col = shade(n, v, l, s) * candle * shadow(max(dot(n, l), 0.)) * mix(ao, 1., .55);
-
-  // A little cold light from behind the box keeps its outline readable.
-  vec3 back = normalize(uForward * .8 + vec3(0., .45, 0.));
-  float rim = uMat == ${M.TABLE} ? .1 : mix(1., .12, max(n.y, 0.));
-  col += shade(n, v, back, s) * vec3(.30,.36,.42) * uRim * ao * rim;
-
-  // Rough stand-in for a dark room reflected in the brass.
-  vec3 ref = reflect(-v, n);
-  float env = smoothstep(.2, 1., dot(ref, l)) * .5 + .06 * smoothstep(-.3, .9, ref.y);
-  vec3 f0 = mix(vec3(.04), s.color, s.metal);
-  col += f0 * env * candle * .12 * ao * (1. - s.rough * .7);
-  col += s.color * vec3(.012,.010,.011) * uPower * .16 * ao;
-
-  col *= 1. + uHot * .55;
-  col += uHot * s.color * vec3(.05,.03,.015);
-  col = col * swallow + s.emit;
-  if (uMat == ${M.TABLE}) col *= exp(-.085 * pow(max(length(vW.xz) - 1.8, 0.), 2.));
-
-  col *= 1.25;
-  col = col * (2.51 * col + .03) / (col * (2.43 * col + .59) + .14);
-  col = pow(clamp(col, 0., 1.), vec3(1. / 2.2));
-  col += (hash(gl_FragCoord.xy + fract(uTime) * 61.) - .5) * .022;
-  outColor = vec4(col, 1.);
+export const postFrag = `#version 300 es
+precision highp float;
+in vec2 vAt; uniform sampler2D uImage; uniform float uGain; out vec4 o;
+void main() {
+  vec3 c = texture(uImage, vAt * 0.5 + 0.5).rgb;
+  c = pow(1.0 - exp(-c * 1.25), vec3(0.4545));
+  vec3 ground = vec3(0.020, 0.025, 0.040) * (1.0 - 0.45 * dot(vAt, vAt) * 0.5);
+  c = ground + c * (1.0 - ground);
+  float n = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));
+  o = vec4(c * uGain + (n - 0.5) / 255.0, 1.0);
 }`;

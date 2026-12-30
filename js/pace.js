@@ -10,6 +10,7 @@ export function pace() {
     time = frames = 0;
     slow = late ? slow + 1 : 0;
     smooth = late ? 0 : smooth + 1;
+    if (tried && smooth === 4) { tried = false; wait = 4; }   // it kept up, so a later slow spell starts afresh
     if (slow === 2) {
       if (tried) wait = Math.min(256, wait * 2);
       tried = false;

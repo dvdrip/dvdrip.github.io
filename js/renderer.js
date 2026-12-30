@@ -1,4 +1,4 @@
-import { turtleFrag } from './turtle.js';
+import { turtleFrag, seaFrag, dust } from './turtle.js';
 import { pointVert, pointFrag, flatVert, bodyFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
 
 const STAR = 0, DOT = 1, CLOUD = 2;
@@ -35,7 +35,10 @@ export class Renderer {
     }
     gl.linkProgram(p);
     if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(gl.getProgramInfoLog(p));
-    const u = {};
+    return this.uniforms(p);
+  }
+  uniforms(p) {
+    const { gl } = this, u = {};
     for (let i = 0; i < gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i++) {
       const { name } = gl.getActiveUniform(p, i);
       u[name] = gl.getUniformLocation(p, name);
@@ -203,8 +206,44 @@ export class Renderer {
     gl.disable(gl.SCISSOR_TEST);
   }
 
-  turtle({ centre, radius, ground, gain, time }) {
-    const { gl } = this, { p, u } = this.beast ??= this.program(flatVert, turtleFrag);
+  // Everything past the edge takes a moment to prepare, so ask for it early and it gets ready in the background.
+  hatch() {
+    if (this.eggs) return;
+    const { gl } = this;
+    this.eggs = [turtleFrag, seaFrag].map(fs => {
+      const p = gl.createProgram();
+      for (const [type, src] of [[gl.VERTEX_SHADER, flatVert], [gl.FRAGMENT_SHADER, fs]]) {
+        const s = gl.createShader(type);
+        gl.shaderSource(s, src);
+        gl.compileShader(s);
+        gl.attachShader(p, s);
+      }
+      gl.linkProgram(p);
+      return p;
+    });
+  }
+  // 'yes', 'no' (this device can't draw it) or 'wait'
+  hatched() {
+    if (this.beast) return 'yes';
+    if (this.barren) return 'no';
+    this.hatch();
+    const { gl, eggs } = this, ext = gl.getExtension('KHR_parallel_shader_compile');
+    if (gl.isContextLost() || (ext && !eggs.every(p => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)))) return 'wait';
+    const bad = eggs.find(p => !gl.getProgramParameter(p, gl.LINK_STATUS));
+    if (bad) { this.barren = true; console.warn('No turtle on this device', gl.getProgramInfoLog(bad)); return 'no'; }
+    [this.beast, this.sea] = eggs.map(p => this.uniforms(p));
+    this.dust = this.cloudMesh(dust());
+    return 'yes';
+  }
+  turtle(place) {
+    const specks = { rot: this.view.rot, off: place.centre, scale: place.radius, gain: place.gain };
+    this.soft(() => this.past(this.sea, place));
+    this.clouds(this.dust, specks, 1.3, 90);
+    this.past(this.beast, place);
+    this.clouds(this.dust, { ...specks, gain: specks.gain * 0.8 }, 1.3, 90, 0.12);   // some of it in front
+  }
+  past({ p, u }, { centre, radius, ground, gain, time }) {
+    const { gl } = this;
     gl.useProgram(p);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.uniform2fv(u.uProj, this.proj);

@@ -13,6 +13,27 @@ export const AT_STOPS = [
 
 export const AT_TURTLE = ['It’s turtles all the way down', 'Please don’t call it a tortoise'];
 
+// Pushing against either end of the map. The first full push outwards gets an answer.
+// Only a second one, after letting go for a moment, goes through.
+export function pusher(pause = 1) {
+  let sum = 0, way = 0, last = -Infinity, spent = false, told = false;
+  return (by, stuck, now) => {
+    if (Math.sign(by) !== way) { sum = 0; spent = false; }
+    if (now - last > pause) spent = false;
+    way = Math.sign(by);
+    last = now;
+    if (!stuck || spent) { sum = 0; return null; }
+    sum += Math.abs(by);
+    if (sum <= 0.5) return null;
+    sum = 0;
+    spent = true;
+    if (by > 0) return 'close';
+    if (told) return 'through';
+    told = true;
+    return 'out';
+  };
+}
+
 // Answers to things people do. They take turns.
 export const REPLIES = {
   lost: ['Feeling lost? Try “Take me home”', 'In, out, in, out. Make up your mind'],

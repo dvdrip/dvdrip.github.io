@@ -4,13 +4,13 @@ import { Renderer } from './renderer.js';
 import { look, sunny, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
 import { galaxy, web, drawEarth, random } from './shapes.js';
 import { STOPS, TURTLE_STOP, LANDMARKS, scaleBar } from './places.js';
-import { HERE, AT_STOPS, AT_TURTLE, AWAY, reply } from './quips.js';
+import { HERE, AT_STOPS, AT_TURTLE, AWAY, reply, pusher } from './quips.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)');
 const AU = sky.AU, GOLD = [1.0, 0.80, 0.50], BLUE = [0.42, 0.56, 1.0], AMBER = [1.0, 0.58, 0.20];
-const PITCHES = [0.35, 0.32, 0.42, 0.72, 0.35, 0.62, 0.2], pitchAt = i => PITCHES[i] ?? 0.24;
-const FACING = -0.95;
+const PITCHES = [0.35, 0.32, 0.42, 0.72, 0.35, 0.62, 0.2], pitchAt = i => PITCHES[i] ?? -0.02;
+const FACING = -0.55;
 const stopAt = i => STOPS[i] ?? TURTLE_STOP;
 let first = 0;   // how far out you may go; changes once you have met the turtle
 const LOOKS = {   // width of the dot in pixels, colour
@@ -21,7 +21,7 @@ const LOOKS = {   // width of the dot in pixels, colour
 let gl, mesh, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
-let last = 0, clock = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
+let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
 let bodies = {}, view, stopShown = -1, spoken = '', roaming = false;
 
 // ---- Loading
@@ -111,7 +111,11 @@ function draw(now) {
 
   // What it all rides on
   const beneath = smooth(0.12, 0.6, -s), alone = 1 - 0.9 * smooth(0, 1, -s);
-  if (beneath > 0) gl.turtle({ centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: beneath, time: held || still.matches ? 0 : clock });
+  if (beneath > 0) {
+    const there = gl.hatched();
+    if (there === 'yes') gl.turtle({ centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: beneath, time: drift });
+    else if (there === 'no' && first === TURTLE) { first = 0; travel(0); }
+  }
 
   // The far universe
   let k = on(9.4, 10.6);
@@ -184,7 +188,7 @@ function draw(now) {
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground, gain: ball, time: held || still.matches ? 0 : clock });
+      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground, gain: ball, time: drift });
     }
   }
   gl.finish(fade * (1 - dip));
@@ -314,7 +318,8 @@ function panel() {
 // ---- What the marker says
 
 const quip = { text: HERE, until: 0, box: null, rest: 0, told: {}, last: {} };
-let flips = [], way = 0, push = 0, spin = 0;
+const push = pusher();
+let flips = [], way = 0, spin = 0;
 function speak(text) {
   if (quip.text === text) return;
   $('here-text').textContent = quip.text = text;
@@ -326,14 +331,14 @@ function answer(kind, wait = 20) {
   if (clock - (quip.last[kind] ?? -99) < wait) return;
   quip.last[kind] = clock;
   speak(reply(kind));
-  $('answer').textContent = quip.text;
+  if (kind !== 'home') announce(quip.text);   // on the way home, the place is announced instead
 }
 function chat(dt) {
-  if (quip.text !== HERE && clock > quip.until) { speak(HERE); $('answer').textContent = ''; }
+  if (quip.text !== HERE && clock > quip.until) speak(HERE);
   spin *= Math.exp(-dt * 0.35);
   quip.rest = !trip && Math.abs(target - s) < 0.02 && !chosen ? quip.rest + dt : 0;
   const i = stopShown, n = quip.told[i] ?? 0, lines = AT_STOPS[i] ?? AT_TURTLE;
-  if (quip.text === HERE && n < lines.length && Math.abs(s - i) < 0.1 && quip.rest > (n ? 20 : 6)) {
+  if (!held && !still.matches && quip.text === HERE && n < lines.length && Math.abs(s - i) < 0.1 && quip.rest > (n ? 20 : 6)) {
     quip.told[i] = n + 1;
     quip.rest = 0;
     speak(lines[n]);
@@ -371,15 +376,16 @@ function zoom(by) {
   const now = Math.sign(by);
   if (way && now !== way) flips = [...flips.filter(t => clock - t < 8), clock];
   if (flips.length >= 4) { flips = []; answer('lost'); }
-  push = (by < 0 ? target <= first : target >= LAST) && now === way ? push + Math.abs(by) : 0;
   way = now;
-  if (push > 0.5) {
-    push = 0;
-    if (by > 0) answer('close');
-    else if (first === TURTLE) answer('beyond');
-    else if (quip.last.out === undefined) answer('out');
-    else { first = TURTLE; travel(TURTLE); trip.length = 7; return; }   // you did insist
+  const what = push(by, by < 0 ? target <= first : target >= LAST, clock);
+  if (what === 'out') gl.hatch();
+  if (what === 'through' && first === 0 && gl.hatched() !== 'no') {   // you did insist
+    first = TURTLE;
+    travel(TURTLE);
+    if (!trip.jump) trip.length = 7;
+    return;
   }
+  if (what) answer(what !== 'through' ? what : first === TURTLE ? 'beyond' : 'out');
   target = clamp(target + by, first, LAST);
   if (still.matches) s = target;
 }
@@ -422,11 +428,11 @@ function move(dt) {
   if (guided) {
     const i = Math.min(LAST - 1, Math.floor(s));
     const want = mix(pitchAt(i), pitchAt(i + 1), smooth(0, 1, s - i));
-    pitch += (want - pitch) * (1 - Math.exp(-dt * 1.2));
+    pitch += (want - pitch) * (still.matches ? 1 : 1 - Math.exp(-dt * 1.2));
     // Face the sunlit side of Earth, or have the turtle swim to the right.
     if (s > 5.1 || s < 0) {
       const goal = s < 0 ? FACING : sunny(bodies.earthAU), gap = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw));
-      yaw += gap * (1 - Math.exp(-dt * 0.9 * (s < 0 ? smooth(0, 0.3, -s) : smooth(5.1, 5.6, s))));
+      yaw += gap * (still.matches ? 1 : 1 - Math.exp(-dt * 0.9 * (s < 0 ? smooth(0, 0.3, -s) : smooth(5.1, 5.6, s))));
     }
   }
   if (!held && !still.matches && !pointers.size) yaw += dt * 0.014 * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
@@ -544,6 +550,7 @@ function frame(t) {
   const real = last ? (t - last) / 1000 : 0.016, dt = Math.min(real, 0.05);
   last = t;
   clock += dt;
+  if (!held && !still.matches) drift += dt;   // stops where it is, so nothing jumps
   fade = Math.min(1, fade + dt / 1.6);
   // If frames keep coming late, draw fewer pixels.
   if (real < 0.2) { slow += real; if (++frames === 90) { if (slow / 90 > 0.024 && gl.quality > 0.5) gl.quality = Math.max(0.5, gl.quality * 0.82); slow = frames = 0; } }

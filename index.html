@@ -35,7 +35,7 @@
 
     <div id="tools">
       <button id="home" type="button">Take me home</button>
-      <button id="find" type="button">Find a telescope</button>
+      <button id="find" type="button">Find something</button>
       <button id="hold" type="button">Hold still</button>
       <button id="sound" type="button">Sound on</button>
       <button id="more" type="button">About this map</button>
@@ -43,9 +43,9 @@
     <p id="say" class="unseen" aria-live="polite"></p>
 
     <dialog id="finder" aria-labelledby="finder-title">
-      <h2 id="finder-title" tabindex="-1" autofocus>Find a telescope</h2>
-      <p>Where they are right now. Pick one to go there.</p>
-      <ul id="scopes"></ul>
+      <h2 id="finder-title" tabindex="-1" autofocus>Find something</h2>
+      <p>Pick one to go there. Telescopes and probes are where they are right now.</p>
+      <div id="scopes"></div>
       <button id="shut" type="button">Back to the map</button>
     </dialog>
 
@@ -57,7 +57,9 @@
         <li>About 42,000 galaxies, from the 2MASS Redshift Survey, and some 800 close ones with measured distances</li>
         <li>45,000 quasars, picked evenly from the Million Quasars catalogue</li>
         <li>The Sun, Moon and planets, where they are right now</li>
-        <li>Eight space telescopes, where they are right now. The four closest use orbits that are updated daily, the rest NASA’s forecasts. “Roughly” means the forecast has a gap there, or the orbit is old. They are drawn as dots, far bigger than they are.</li>
+        <li>Eight space telescopes, where they are right now. The four closest use orbits that are updated daily, the rest NASA’s forecasts. “Roughly” means the forecast has a gap there, or the orbit is old.</li>
+        <li>The two Voyagers and New Horizons, where they are right now, and the way they went, from NASA</li>
+        <li>Some of the biggest black holes and stars. Their directions are measured, but their distances, weights and widths are estimates, and the record often changes hands.</li>
         <li>Earth and the Moon, from NASA satellite pictures, and which side is in daylight. The seabed is shaded from depth charts.</li>
       </ul>
       <h3>What is filled in</h3>
@@ -70,14 +72,15 @@
         <li>Earth’s weather. The land, clouds and city lights are real pictures, but from different days, not today.</li>
         <li>The distance of about 210 faraway bright stars, which Hipparcos could not measure well.</li>
         <li>Galaxies in clusters are pulled together, because their own movement blurs their distances. Laniakea’s border is approximate too.</li>
+        <li>The dots for telescopes, probes, black holes and giant stars. They are far bigger than the real things.</li>
         <li>The turtle.</li>
       </ul>
       <h3>Your privacy</h3>
-      <p>To get today’s orbits, your browser asks celestrak.org once you reach the Solar System or look for a telescope. That site sees your IP address and that you came from this one, as with any request. The answer stays in your browser and is replaced on a later visit, once it is six hours old. The map asks nobody else for anything.</p>
+      <p>To get today’s orbits, your browser asks celestrak.org once you reach the Solar System or go to a telescope. That site sees your IP address and that you came from this one, as with any request. The answer stays in your browser and is replaced on a later visit, once it is six hours old. The map asks nobody else for anything.</p>
       <h3>Keys</h3>
       <p>Plus and minus travel, the arrow keys look around, and Page Up and Page Down go from stop to stop.</p>
       <h3>Thanks to</h3>
-      <p>NASA’s HEASARC archive for the catalogues (Hipparcos, credit: ESA, 1997, CC BY-NC 3.0 IGO, adapted; 2MRS, Huchra and others 2012; Updated Nearby Galaxy Catalog, Karachentsev and others 2013; Million Quasars, Flesch), JPL for the planets and the far telescopes, CelesTrak for the orbits of the close ones, and NASA for the pictures: Earth Observatory for Earth (Reto Stöckli, Robert Simmon, and Joshua Stevens with Suomi NPP VIIRS data from Miguel Román), and the Scientific Visualization Studio for the Moon.</p>
+      <p>NASA’s HEASARC archive for the catalogues (Hipparcos, credit: ESA, 1997, CC BY-NC 3.0 IGO, adapted; 2MRS, Huchra and others 2012; Updated Nearby Galaxy Catalog, Karachentsev and others 2013; Million Quasars, Flesch), JPL for the planets and the far telescopes and probes, CelesTrak for the orbits of the close ones, and NASA for the pictures: Earth Observatory for Earth (Reto Stöckli, Robert Simmon, and Joshua Stevens with Suomi NPP VIIRS data from Miguel Román), and the Scientific Visualization Studio for the Moon.</p>
       <button id="close" type="button">Back to the map</button>
     </dialog>
 

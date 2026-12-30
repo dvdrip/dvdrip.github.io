@@ -23,10 +23,11 @@ export function depth(s) {
   return (1 + 2 * t) * u * u * DEPTHS[i] + t * u * u * slopes[i] + t * t * (3 - 2 * t) * DEPTHS[i + 1] - t * t * u * slopes[i + 1];
 }
 
-// The place on the journey from which the camera is a given distance away, near the end of it
+// The place on the journey from which the camera is a given distance away
 export function nearer(far) {
-  let a = 4.5, b = LAST;
+  let a = 0, b = LAST;
   if (depth(b) > Math.log10(far)) return LAST;
+  if (depth(a) < Math.log10(far)) return 0;
   for (let i = 0; i < 30; i++) { const m = (a + b) / 2; depth(m) > Math.log10(far) ? a = m : b = m; }
   return b;
 }
@@ -95,3 +96,23 @@ export function sunny(earthInAU) {
   return Math.atan2(-earthInAU[1], -earthInAU[0]) + 0.95;
 }
 export { AU, transpose };
+
+// Try standing all round, and pick the view that shows both it and us, clear of the words on the screen (keepOff).
+export function stand({ at, far, label, w, h, lift, keepOff, earth }) {
+  const apart = Math.min(w, h) * 0.32;
+  const covered = (x0, x1, y) => x0 < 8 || x1 > w - 8 || y < 24 || y > h - 24 || keepOff.some(r => x0 < r.right + 6 && x1 > r.left - 6 && y - 24 < r.bottom && y + 40 > r.top);
+  let best = { cost: Infinity };
+  for (const back of [3.6, 5, 7]) {
+    if (best.cost < 200) break;   // good enough from here
+    const s = nearer(far * back);
+    for (let yaw = -Math.PI; yaw < Math.PI; yaw += 0.2) for (const pitch of [0.2, 0.4, 0.7, 1, 1.25, -0.3, -0.7, -1.1]) {
+      const v = look({ s, yaw, pitch, aspect: w / h }, earth), k = v.f * h / 2;
+      const [[x, y, deep], [hx, hy, hz]] = [at, v.log < -2 ? earth : [0, 0, 0]].map(p => { const q = v.seen(p); return [w / 2 + q[0] * k / -q[2], h / 2 * (1 - lift) - q[1] * k / -q[2], q[2]]; });
+      if (deep > -0.1 || hz > -0.1) continue;
+      const cost = (covered(x - 12, x + label, y) && covered(x - label, x + 12, y) ? 2000 : 0) + (covered(hx - 12, hx + 12, hy) ? 1000 : 0)
+        + Math.abs(Math.hypot(x - hx, y - hy) - apart) + Math.abs(pitch - 0.3) * 60 + (back - 3.6) * 30;
+      if (cost < best.cost) best = { cost, s, yaw, pitch };
+    }
+  }
+  return best;
+}

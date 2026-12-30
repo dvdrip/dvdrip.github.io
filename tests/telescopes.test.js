@@ -2,7 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as sky from '../js/sky.js';
-import { TELESCOPES, alongOrbit, fromTable, tracker, usable, below, whereabouts } from '../js/telescopes.js';
+import { TELESCOPES, farOff, alongOrbit, fromTable, tracker, usable, below, whereabouts } from '../js/telescopes.js';
 import { mend } from '../tools/mend.js';
 
 const data = JSON.parse(await readFile(new URL('../data/telescopes.json', import.meta.url)));
@@ -67,4 +67,18 @@ test('a hole in a table is bridged close to the truth, and said to be rough', ()
 test('without telescope data there is simply nothing to show', () => {
   const t = tracker({ orbits: [], tables: {} }), day = new Date('2027-01-05T12:00Z');
   for (const s of TELESCOPES) { assert.equal(t.at(s, day), null); assert.equal(t.age(s, day), 0); assert.deepEqual(t.path(s, day, () => [1, 0, 0]), []); assert.equal(whereabouts(s, null, day), 'No position right now'); }
+});
+test('the probes are where NASA says they are, at the end of an unbroken path', () => {
+  const t = tracker(data), date = new Date('2026-12-30T16:00Z'), earth = sky.times(sky.ECL_TO_GAL, sky.planet('Earth', date));
+  // JPL Horizons, Earth-Sun distances from Earth
+  for (const [id, want] of [['voyager1', 173.539], ['voyager2', 145.619]]) assert.ok(Math.abs(apart(t.probe(id, date), earth) - want) < 0.02, id);
+  assert.equal(farOff(t.probe('voyager1', date), earth), '25.96 billion kilometres away. Light takes 24 hours 3 minutes');
+  for (const id of ['voyager1', 'voyager2', 'newhorizons']) {
+    const way = t.trail(id, date);
+    assert.deepEqual(way.at(-1), t.probe(id, date));
+    for (let i = 1; i < way.length; i++) assert.ok(apart(way[i], way[i - 1]) < 0.6, `${id} jumps at ${i}`);
+    assert.ok(Math.hypot(...way[0]) < 1.2);
+  }
+  assert.equal(t.probe('voyager1', new Date('2040-01-01')), null);
+  assert.equal(farOff(tracker({ orbits: [], tables: {} }).probe('voyager1', date), earth), 'No position right now');
 });

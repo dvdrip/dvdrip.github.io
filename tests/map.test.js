@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPTHS, LAST, depth, look, frame, glide, nearer } from '../js/camera.js';
+import { DEPTHS, LAST, depth, look, frame, glide, nearer, stand } from '../js/camera.js';
 import { STOPS, LANDMARKS, scaleBar } from '../js/places.js';
 import { web } from '../js/shapes.js';
 import * as sky from '../js/sky.js';
@@ -79,4 +79,33 @@ test('scrolling glides: no sudden change of speed, no overshoot, soon there', ()
 test('the camera can be asked for a distance', () => {
   for (const far of [1e-8, 1e-7, 8e-7]) assert.ok(Math.abs(depth(nearer(far)) - Math.log10(far)) < 1e-6);
   assert.equal(nearer(1e-12), LAST);
+});
+
+test('things to find have a place in the right part of the sky and a short description', () => {
+  const finds = LANDMARKS.filter(l => l.kind), count = k => finds.filter(l => l.kind === k).length;
+  assert.deepEqual(['scope', 'probe', 'hole', 'star'].map(count), [8, 3, 6, 5]);
+  for (const l of finds) if (l.kind === 'hole' || l.kind === 'star') assert.ok(l.brief && (l.at || l.star), l.id);
+  // Published galactic longitude and latitude
+  for (const [id, lon, lat] of [['m87', 283.78, 74.49], ['vycma', 239.35, -5.07], ['dfk1', 26.1, -0.07], ['mucep', 100.6, 4.32]]) {
+    const at = finds.find(l => l.id === id).at, want = sky.polar(lon, lat), r = Math.hypot(...at);
+    assert.ok(Math.hypot(...at.map((v, i) => v / r - want[i])) < 0.004, id);
+  }
+  assert.equal(nearer(1e13), 0);
+});
+test('everything fixed can be seen together with us, clear of the words, on wide and narrow screens', () => {
+  const box = (left, top, right, bottom) => ({ left, top, right, bottom });
+  const screens = [
+    { w: 1280, h: 800, lift: 0, keepOff: [box(24, 480, 420, 716), box(1080, 246, 1256, 556), box(24, 736, 703, 780), box(24, 24, 346, 74)] },
+    { w: 375, h: 667, lift: 0.24, keepOff: [box(16, 316, 319, 539), box(327, 113, 371, 421), box(16, 555, 359, 651), box(16, 16, 318, 69)] },
+    { w: 667, h: 375, lift: 0, keepOff: [box(16, 130, 283, 305), box(620, 33, 663, 341), box(16, 315, 440, 359), box(16, 16, 212, 45)] },
+  ];
+  for (const l of LANDMARKS.filter(l => l.kind && l.at)) for (const screen of screens) {
+    const { w, h, lift, keepOff } = screen, got = stand({ ...screen, at: l.at, far: Math.hypot(...l.at), label: l.name.length * 8 + 30, earth });
+    const v = look({ ...got, aspect: w / h }, earth), k = v.f * h / 2;
+    for (const p of [l.at, [0, 0, 0]]) {
+      const [x, y, z] = v.seen(p), at = [w / 2 - x * k / z, h / 2 * (1 - lift) + y * k / z];
+      assert.ok(z < 0 && at[0] > 8 && at[0] < w - 8 && at[1] > 20 && at[1] < h - 20, `${l.id} at ${w}: off screen`);
+      assert.ok(!keepOff.some(r => at[0] > r.left && at[0] < r.right && at[1] > r.top && at[1] < r.bottom), `${l.id} at ${w}: under the words`);
+    }
+  }
 });

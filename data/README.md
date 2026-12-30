@@ -12,7 +12,21 @@ These files are not covered by the MIT licence in the root of this repository. `
 | `clouds.jpg` | [Blue Marble clouds](https://web.archive.org/web/20250109030918id_/https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg). Credit: NASA Goddard Space Flight Center, image by Reto Stöckli, enhancements by Robert Simmon | As above | Made grey |
 | `lights.jpg` | [Black Marble 2012](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144875/BlackMarble_2012_01deg.jpg). Credit: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC | As above | Kept only the lights, shrunk to 2048 x 1024 |
 | `moon.jpg` | [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit), `lroc_color_2k.jpg`. Credit: NASA's Scientific Visualization Studio | As above | Shrunk to 1024 x 512 |
-| `telescopes.json` | Orbit elements from [CelesTrak](https://celestrak.org/), and positions from [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) for Webb, Roman, Euclid and TESS | Both are free to use. CelesTrak asks that data isn't fetched more often than it changes | Positions rounded to 10 km. Horizons had no position for Roman from 28 December 2026 to 18 January 2027, so that stretch is a smooth curve between the days around it |
+| `telescopes.json` | Orbit elements from [CelesTrak](https://celestrak.org/), and positions from [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) for Webb, Roman, Euclid, TESS, both Voyagers and New Horizons | Both are free to use. CelesTrak asks that data isn't fetched more often than it changes | Telescopes rounded to 10 km, probes to a thousandth of the Earth–Sun distance. Horizons had no position for Roman from 28 December 2026 to 18 January 2027, so that stretch is a smooth curve between the days around it |
+
+The black holes and giant stars in `js/finds.js` are typed in by hand from published estimates:
+
+| Name | Source |
+|---|---|
+| Phoenix A, TON 618 | [List of most massive black holes](https://en.wikipedia.org/wiki/List_of_most_massive_black_holes). Phoenix A comes from a model, not a measurement |
+| Cosmic Horseshoe | [Melo-Carneiro and others, 2025](https://arxiv.org/abs/2502.13788) |
+| Holmberg 15A | [Liepold, Ma and Walsh, 2025](https://arxiv.org/abs/2501.01493) |
+| M87* | [Event Horizon Telescope, 2019](https://arxiv.org/abs/1906.11243). Newer work gives slightly less |
+| Sagittarius A* | [GRAVITY Collaboration, 2021](https://arxiv.org/abs/2112.07478). Its entry is in `js/places.js` |
+| Betelgeuse | [Joyce and others, 2020](https://arxiv.org/abs/2006.09837) for its width. The map places it by its Hipparcos distance |
+| Stephenson 2 DFK 1, VY Canis Majoris | [List of largest stars](https://en.wikipedia.org/wiki/List_of_largest_stars) |
+| WOH G64 | The same list, and [the 2014 change](https://arxiv.org/abs/2411.19329) |
+| Mu Cephei | [Mu Cephei](https://en.wikipedia.org/wiki/Mu_Cephei) |
 
 NASA does not endorse this site.
 

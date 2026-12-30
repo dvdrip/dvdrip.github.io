@@ -130,6 +130,8 @@ button:active { background: #1a1e27; }
 #labels button::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; border-top: 1px solid currentColor; }
 #labels button.flip::before { left: auto; right: 6px; }
 #labels button:hover, #labels [aria-pressed=true] { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
+#labels [aria-pressed=true]:not(.flip) { background: linear-gradient(90deg, #0000 14px, #05070bb8 14px); border-radius: 4px; }
+#labels [aria-pressed=true].flip { background: linear-gradient(270deg, #0000 14px, #05070bb8 14px); border-radius: 4px; }
 #labels .gone { opacity: 0; pointer-events: none; }
 #labels .gone:focus-visible { opacity: 1; }
 
@@ -160,7 +162,19 @@ dialog li { margin-top: .25rem; }
 dialog button { margin-top: 1.5rem; }
 
 #finder p { margin-top: .5rem; color: var(--quiet); }
-#scopes { list-style: none; margin-top: 1rem; padding: 0; }
+/* The way out stays in view however long the list is */
+#finder { scroll-padding-bottom: 6.5rem; }
+#shut { position: sticky; bottom: -.75rem; background: #0b0e14; box-shadow: 0 0 0 1rem #0b0e14; }
+@media (max-width: 899px) { #shut { width: 100%; } }
+#scopes h3 { margin: 1.5rem 0 .5rem; }
+#scopes ul { list-style: none; padding: 0; }
+@media (min-width: 900px) {
+  #finder { width: min(58rem, calc(100vw - 2rem)); }
+  #scopes { columns: 2; column-gap: 2.5rem; margin-top: 1rem; }
+  #scopes section { break-inside: avoid; padding-bottom: 1.5rem; }
+  #scopes h3 { margin-top: 0; }
+}
+@media (min-width: 900px) and (pointer: fine) { #scopes li button { min-height: 36px; padding: .25rem 0; } }
 #scopes li { margin: 0; border-top: 1px solid var(--line); }
 #scopes button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; width: 100%; min-height: 44px; margin: 0; padding: .5rem 0; border: 0; border-radius: 0; background: none; text-align: left; align-items: baseline; }
 #scopes span + span { color: var(--quiet); font-size: .9375rem; font-variant-numeric: lining-nums tabular-nums; }

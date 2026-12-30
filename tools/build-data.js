@@ -10,7 +10,7 @@ const out = new URL('../data/', import.meta.url);
 // HEASARC answers with a VOTable whose rows are packed as base64.
 async function query(sql) {
   const url = `${TAP}?${new URLSearchParams({ REQUEST: 'doQuery', LANG: 'ADQL', MAXREC: '400000', QUERY: sql })}`;
-  const res = await fetch(url);
+  const res = await fetch(url, { signal: AbortSignal.timeout(120000) });
   const xml = await res.text();
   const stream = xml.match(/<STREAM[^>]*>([\s\S]*?)<\/STREAM>/);
   if (!res.ok || !stream || /value="ERROR"/.test(xml)) throw new Error(`Query failed: ${sql}\n${xml.slice(0, 600)}`);
@@ -20,12 +20,14 @@ async function query(sql) {
   }));
   const b = Buffer.from(stream[1], 'base64'), rows = [];
   const read = { double: [8, 'readDoubleBE'], float: [4, 'readFloatBE'], int: [4, 'readInt32BE'], short: [2, 'readInt16BE'], long: [8, 'readBigInt64BE'] };
+  if (!fields.length) throw new Error(`No columns in the answer: ${sql}`);
   for (let at = 0; at < b.length;) {
-    const row = {};
+    const row = {}, start = at;
     for (const f of fields) {
       if (f.type === 'char') {
         let n = parseInt(f.size ?? '1', 10);
         if (f.size?.includes('*')) { n = b.readInt32BE(at); at += 4; }
+        if (!(n >= 0 && at + n <= b.length)) throw new Error(`Bad text length at byte ${at}: ${sql}`);
         row[f.name] = b.toString('latin1', at, at + n).replace(/\0.*$/, '').trim();
         at += n;
       } else {
@@ -34,6 +36,7 @@ async function query(sql) {
         at += n;
       }
     }
+    if (at <= start) throw new Error(`Empty row at byte ${at}: ${sql}`);
     rows.push(row);
   }
   console.log(rows.length, sql);
@@ -151,7 +154,7 @@ jobs.push((async () => {
 
 // Coastlines and towns.
 jobs.push((async () => {
-  const get = async f => { const r = await fetch(EARTH + f); if (!r.ok) throw new Error(`${r.status} ${f}`); return r.json(); };
+  const get = async f => { const r = await fetch(EARTH + f, { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error(`${r.status} ${f}`); return r.json(); };
   const [land, ice, towns] = await Promise.all([get('ne_50m_land.geojson'), get('ne_50m_glaciated_areas.geojson'), get('ne_50m_populated_places_simple.geojson')]);
   const rings = (geo, small) => geo.features.flatMap(f => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat())
     .map(r => {

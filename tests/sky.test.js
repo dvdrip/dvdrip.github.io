@@ -57,6 +57,14 @@ test('galactic coordinates point at the centre of the galaxy', () => {
   assert.ok(angle(sky.fromEquatorial(192.8595, 27.1283, 1), [0, 0, 1]) < 0.01);
 });
 
+test('the north-west side of Andromeda is the near one', () => {
+  const at = sky.fromEquatorial(10.685, 41.269, 1), [long, flat] = sky.facing({ tilt: 1.34, turn: 0.66 }, at);
+  const north = sky.EQ_TO_GAL.map(r => r[2]), dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  assert.ok(dot(long, north) > 0 && Math.abs(dot(long, at)) < 1e-9);
+  const west = sky.fromEquatorial(10.685 - 90, 0, 1);
+  assert.ok(dot(flat, west) > 0 && dot(flat, at) < 0);
+});
+
 test('redshift distances match the standard ones', () => {
   near(sky.comoving(0.0231) / 1e6, 332, 5, 'Coma Cluster');
   near(sky.comoving(1100) > 0 ? sky.comoving(6) / 1e9 : 0, 27.5, 0.6, 'redshift 6');
@@ -67,8 +75,9 @@ test('the data files hold what the map expects', async () => {
   const named = JSON.parse(await read('named.json'));
   near(Math.hypot(...named.sirius), 8.6, 0.05, 'Sirius');
   near(Math.hypot(...named.proxima), 4.22, 0.03, 'Proxima');
-  assert.equal((await read('stars.bin')).length % 16, 0);
-  for (const f of ['galaxies.bin', 'quasars.bin']) assert.equal((await read(f)).length % 8, 0);
+  assert.equal((await read('stars.bin')).length, 10699 * 16);
+  assert.equal((await read('galaxies.bin')).length, 42453 * 8);
+  assert.equal((await read('quasars.bin')).length, 45000 * 8);
   const m31 = JSON.parse(await read('nearby.json')).find(g => g[0] === "MESSIER031");
   near(Math.hypot(m31[1], m31[2], m31[3]) / 1e6, 2.5, 0.1, 'Andromeda');
   const earth = JSON.parse(await read('earth.json'));

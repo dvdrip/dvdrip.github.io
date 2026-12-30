@@ -93,3 +93,14 @@ export function comoving(z, H0 = 67.7, matter = 0.31) {
   for (let k = 0; k <= n; k++) sum += (k === 0 || k === n ? 1 : k % 2 ? 4 : 2) / Math.sqrt(matter * (1 + k * h) ** 3 + 1 - matter);
   return 299792.458 / H0 * sum * h / 3 * 3.26156e6;
 }
+
+// A spiral seen at the angle we see it from here: axes built from the line of sight and north on the
+// sky. The side to the right of the long axis (north-west, for Andromeda) is the near one.
+export function facing({ tilt, turn }, at) {
+  const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const out = unit(at), pole = EQ_TO_GAL.map(r => r[2]), east = unit(cross(pole, out)), north = cross(out, east);
+  const long = north.map((v, i) => v * Math.cos(turn) + east[i] * Math.sin(turn)), short = cross(out, long);
+  const flat = short.map((v, i) => v * Math.cos(tilt) - out[i] * Math.sin(tilt));
+  return [long, flat, cross(long, flat)];
+}

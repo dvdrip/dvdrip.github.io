@@ -14,11 +14,11 @@ const LOOKS = {   // width of the dot in pixels, colour
   Jupiter: [12, [1.0, 0.82, 0.62]], Saturn: [11, [1.0, 0.86, 0.58]], Uranus: [9, [0.62, 0.92, 0.96]], Neptune: [9, [0.42, 0.56, 1.0]],
 };
 
-let gl, mesh, named, nearby, orbits, moonPath, orbitDay;
+let gl, mesh, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
 let last = 0, clock = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
-let bodies = {}, view, stopShown = -1, spoken = '';
+let bodies = {}, view, stopShown = -1, spoken = '', roaming = false;
 
 // ---- Loading
 
@@ -76,9 +76,9 @@ function placeBodies(now) {
   bodies.moonAway = m;
   bodies.Moon = bodies.Earth.map((v, i) => v + m[i]);
   bodies.ground = sky.galToGround(now);
-  const day = Math.floor(now / 21600000);
-  if (day === orbitDay) return;
-  orbitDay = day;
+  const hour = Math.floor(now / 3600000);
+  if (hour === orbitHour) return;
+  orbitHour = hour;
   for (const o of [...Object.values(orbits ?? {}), moonPath]) if (o) gl.gl.deleteVertexArray(o.vao);
   // Each path is brightest just behind the planet and fades towards where it is going.
   orbits = Object.fromEntries(sky.PLANETS.map(n => {
@@ -98,15 +98,6 @@ const TILTED = {   // pointing of the two big spirals: tilt and turn on the sky,
   MESSIER031: { size: 1.45, tilt: 1.34, turn: 0.66, gain: 1.0 },
   MESSIER033: { size: 0.55, tilt: 0.95, turn: 0.40, gain: 0.9 },
 };
-// A spiral seen at the angle we see it from here: axes built from the line of sight and north on the sky.
-function facing({ tilt, turn }, at) {
-  const unit = v => { const l = Math.hypot(...v); return v.map(x => x / l); };
-  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
-  const out = unit(at), pole = sky.EQ_TO_GAL.map(r => r[2]), east = unit(cross(pole, out)), north = cross(out, east);
-  const long = north.map((v, i) => v * Math.cos(turn) + east[i] * Math.sin(turn)), short = cross(out, long);
-  const flat = short.map((v, i) => v * Math.cos(tilt) + out[i] * Math.sin(tilt));
-  return [long, flat, cross(long, flat)];
-}
 const chain = (v, axes) => axes.flatMap(a => v.turn(a));   // the axes as seen on screen, column by column
 
 function draw(now) {
@@ -115,12 +106,12 @@ function draw(now) {
   gl.begin(view);
 
   // The far universe
-  let k = on(9.3, 10.6);
+  let k = on(9.4, 10.6);
   if (k > 0) {
     gl.sphere(2, { centre: origin, radius: 4.62e10 / D, ground: view.rows.flat(), gain: k });
     gl.dots(mesh.web, { rot, off: origin, scale: 4.55e10 / D, gain: k * 0.7 }, { slab: 0.07, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.03, 0.10] });
   }
-  k = on(8.7, 9.6, 10.2, 11.0);
+  k = on(9.4, 9.9, 10.2, 11.0);
   if (k > 0) gl.dots(mesh.web, { rot, off: origin, scale: 6e9 / D, gain: k * 0.35 }, { slab: 0.12, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.10, 0.19] });
   k = on(8.6, 9.8);
   if (k > 0) gl.dots(mesh.quasars, { rot, off: origin, scale: 4.7e10 / D, gain: k * 0.30 }, { size: 0.0030, min: 1.2, max: 6, a: [1.0, 0.86, 0.62], b: [1.0, 0.50, 0.26] });
@@ -136,7 +127,7 @@ function draw(now) {
   if (k > 0) {
     gl.clouds(mesh.nearby, { rot, off: origin, scale: 1 / D, gain: k }, 5, 60);
     for (const [name, t] of Object.entries(TILTED)) {
-      const at = nearby[name].slice(1, 4), place = { rot: chain(view, facing(t, at)), off: view.seen(at), scale: t.size / D, gain: k * t.gain * 3.5 };
+      const at = nearby[name].slice(1, 4), place = { rot: chain(view, sky.facing(t, at)), off: view.seen(at), scale: t.size / D, gain: k * t.gain * 3.5 };
       gl.clouds(mesh.haze, place, 1, 40);
       gl.clouds(mesh.glitter, { ...place, gain: place.gain * 0.5 }, 1, 6, 0.3);
     }
@@ -240,7 +231,7 @@ function labels() {
       if (!e.w) { b.hidden = false; e.w = b.offsetWidth; }
       // Try the right-hand side of the point, then the left.
       const [, y] = p, fits = flip => {
-        const x = flip ? p[0] - e.w : p[0], hits = r => x < r[2] && x + e.w > r[0] && y - 11 < r[3] && y + 11 > r[1];
+        const x = flip ? p[0] - e.w : p[0], hits = r => x < r[2] && x + e.w > r[0] && y - 16 < r[3] && y + 16 > r[1];
         return x > 4 && x + e.w < innerWidth - 4 && y > 18 && y < innerHeight - 18
           && !keepOff.some(r => hits([r.left - 4, r.top - 4, r.right + 4, r.bottom + 4])) && !(l !== chosen && taken.some(hits));
       };
@@ -249,7 +240,7 @@ function labels() {
       else {
         const x = flip ? p[0] - e.w : p[0];
         e.flip = flip;
-        taken.push([x, y - 11, x + e.w, y + 11]);
+        taken.push([x, y - 16, x + e.w, y + 16]);
         b.style.transform = `translate(${x.toFixed(1)}px, ${(p[1] - 16).toFixed(1)}px)`;
         b.classList.toggle('flip', flip);
       }
@@ -268,10 +259,8 @@ function show(entry) {
   $('text').textContent = entry.text;
   requestAnimationFrame(measure);
 }
-const say = entry => {
-  const t = `${entry.name}. ${entry.size}. ${entry.text}`;
-  if (t !== spoken) $('say').textContent = spoken = t;
-};
+const announce = t => { if (t !== spoken) $('say').textContent = spoken = t; };
+const say = entry => announce(`${entry.name}. ${entry.size}. ${entry.text}`);
 function choose(l) {
   chosen = l;
   for (const e of buttons) e.b.setAttribute('aria-pressed', String(e.l === l));
@@ -298,7 +287,8 @@ function panel() {
     $('home').textContent = i === LAST ? 'See it all again' : 'Take me home';
     if (!chosen) show(STOPS[i]);
   }
-  if (!trip && Math.abs(target - s) < 0.02 && !chosen) say(STOPS[i]);
+  // Say where we are on arrival, but not while it wanders by itself.
+  if (!trip && !roaming && Math.abs(target - s) < 0.02 && !chosen) say(STOPS[i]);
   $('rail').style.setProperty('--at', (s / LAST).toFixed(4));
   const widest = Math.min(190, innerWidth * 0.4), perPixel = view.D * 2 / view.f / innerHeight, bar = scaleBar(widest * perPixel);
   $('bar').style.width = `${(bar.length / perPixel).toFixed(1)}px`;
@@ -308,15 +298,22 @@ function panel() {
 // ---- Moving about
 
 function travel(to, quick) {
-  if (chosen) choose(null);
+  if (chosen) {
+    chosen = null;
+    for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
+    show(STOPS[stopShown]);
+  }
   guided = true;
+  roaming = !!quick;
+  if (!roaming && Math.abs(to - s) > 0.1) announce(`Travelling to ${STOPS[to].name}`);
   if (still.matches) { trip = { to, jump: true, t: 0 }; return; }
   const far = Math.abs(to - s);
-  if (far < 0.01) { target = to; return; }
+  if (far < 0.01) { trip = null; target = to; return; }
   trip = { from: s, to, t: 0, length: quick ?? clamp(far * 6.5, 4, 38) };
 }
 function zoom(by) {
   trip = null;
+  roaming = false;
   dip = 0;
   target = clamp(target + by, 0, LAST);
   if (still.matches) s = target;
@@ -421,8 +418,8 @@ addEventListener('keydown', e => {
   else if (k === 'ArrowRight') turn(-0.08, 0);
   else if (k === 'ArrowUp') turn(0, 0.06);
   else if (k === 'ArrowDown') turn(0, -0.06);
-  else if (k === 'PageDown') travel(Math.min(LAST, Math.round(target) + 1));
-  else if (k === 'PageUp') travel(Math.max(0, Math.round(target) - 1));
+  else if (k === 'PageDown') travel(Math.min(LAST, Math.round(trip?.to ?? target) + 1));
+  else if (k === 'PageUp') travel(Math.max(0, Math.round(trip?.to ?? target) - 1));
   else if (k === 'Escape' && chosen) choose(null);
   else return;
   e.preventDefault();
@@ -442,7 +439,10 @@ $('sound').addEventListener('click', () => {
 });
 $('more').addEventListener('click', () => $('about').showModal());
 $('close').addEventListener('click', () => $('about').close());
-$('about').addEventListener('click', e => { if (e.target === $('about')) $('about').close(); });
+$('about').addEventListener('click', e => {
+  const r = $('about').getBoundingClientRect();
+  if (e.target === $('about') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('about').close();
+});
 document.addEventListener('visibilitychange', () => { if (playing) sound.pause(document.hidden); last = 0; });
 const setMotion = () => { $('hold').hidden = still.matches; };
 still.addEventListener('change', setMotion);

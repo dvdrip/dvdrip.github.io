@@ -63,7 +63,7 @@ public static class Pieces {
 }
 '@
 foreach ($f in 'ground', 'cloudy', 'clear', 'night') { if (-not (Test-Path -LiteralPath "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
-$from = (Resolve-Path -LiteralPath $From).ProviderPath; $data = (Resolve-Path "$PSScriptRoot/../data").ProviderPath
+$from = (Resolve-Path -LiteralPath $From).ProviderPath; $data = (Resolve-Path -LiteralPath "$PSScriptRoot/../data").ProviderPath
 foreach ($d in 'ground', 'clouds', 'lights') { $null = New-Item -ItemType Directory -Force "$data/$d" }
 $b = [Pieces]::Load("$from/ground.jpg"); [Pieces]::Cut($b, "$data/ground", 16, 8, 78); $b.Dispose()
 $b = [Pieces]::Clouds("$from/cloudy.jpg", "$from/clear.jpg", "$data/clouds.jpg"); [Pieces]::Cut($b, "$data/clouds", 8, 4, 66); $b.Dispose()

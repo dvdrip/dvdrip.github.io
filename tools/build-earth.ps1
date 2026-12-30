@@ -32,7 +32,7 @@ public static class Pictures {
 '@
 $ErrorActionPreference = 'Stop'
 foreach ($f in 'ground', 'clouds', 'moon') { if (-not (Test-Path "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
-$from = (Resolve-Path $From).Path; $to = (Resolve-Path "$PSScriptRoot/../data").Path
+$from = (Resolve-Path $From).Path; $to = (Resolve-Path -LiteralPath "$PSScriptRoot/../data").Path
 [Pictures]::Make("$from/ground.jpg", "$to/earth.jpg", 4096, 2048, 0, 80)
 [Pictures]::Make("$from/ground.jpg", "$to/earth-small.jpg", 2048, 1024, 0, 80)
 [Pictures]::Make("$from/clouds.jpg", "$to/clouds.jpg", 2048, 1024, 1, 72)

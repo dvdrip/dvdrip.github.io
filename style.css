@@ -58,8 +58,8 @@ button:active { background: #1a1e27; }
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -5rem -6rem -9rem -8rem;
-  background: radial-gradient(closest-side, #05070bd9 45%, #05070b00);
+  inset: -6rem -9rem -10rem -10rem;
+  background: radial-gradient(closest-side, #05070bd9 62%, #05070b00);
 }
 #name { font-size: 2.25rem; line-height: 1.15; }
 #size { margin-top: .25rem; color: var(--quiet); }

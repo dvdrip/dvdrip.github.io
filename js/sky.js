@@ -86,6 +86,14 @@ export function galToGround(date) {
   return product(spin, GAL_TO_EQ);
 }
 
+// Turns a galactic direction into one on the Moon's ground, given where the Moon is from Earth.
+// It keeps the same face towards us, its north close to the north of our orbit.
+export function galToMoon(away) {
+  const unit = v => v.map(x => x / Math.hypot(...v)), front = unit(away.map(v => -v)), north = ECL_TO_GAL.map(r => r[2]);
+  const lean = north.reduce((t, v, i) => t + v * front[i], 0), top = unit(north.map((v, i) => v - front[i] * lean));
+  return [front, [0, 1, 2].map(i => top[(i + 1) % 3] * front[(i + 2) % 3] - top[(i + 2) % 3] * front[(i + 1) % 3]), top];
+}
+
 // Distance today, in light-years, to something seen at a redshift. Flat universe, Planck 2018 values.
 export function comoving(z, H0 = 67.7, matter = 0.31) {
   const n = 200, h = z / n;

@@ -29,7 +29,7 @@ If your system asks for reduced motion, the map stays still and moves between st
 | 868 close galaxies | Updated Nearby Galaxy Catalog (Karachentsev and others 2013) |
 | 45,000 quasars, an even sample | Million Quasars catalogue (Flesch) |
 | Planet positions, right now | [JPL's approximate elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html), good until 2050 |
-| Earth's land, sea, clouds and city lights, and the Moon's face | NASA satellite pictures |
+| Earth's land, sea, clouds and city lights, and the Moon's face | NASA satellite pictures. The seabed is shaded from depth charts |
 
 The catalogues were downloaded from NASA's [HEASARC archive](https://heasarc.gsfc.nasa.gov/). See [Licence](#licence) for the terms.
 
@@ -63,7 +63,7 @@ npm test
 
 Opening `index.html` straight from disk doesn't work, because browsers block script modules there.
 
-To download the catalogues again and rebuild `data/`:
+To download the catalogues again and rebuild the star and galaxy files in `data/`:
 
 ```
 node tools/build-data.js

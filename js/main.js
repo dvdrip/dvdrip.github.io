@@ -21,7 +21,7 @@ const LOOKS = {   // width of the dot in pixels, colour
 let gl, mesh, maps, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
-let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
+let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, strain = 0, running = true;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
@@ -30,10 +30,10 @@ async function load() {
   gl = new Renderer(canvas);
   gl.hatch();
   const get = async (f, kind) => { const r = await fetch(`data/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
-  const [stars, galaxies, quasars, names, near, earth, clouds, lights, moon] = await Promise.all([
+  const [stars, galaxies, quasars, names, near] = await Promise.all([
     get('stars.bin', 'arrayBuffer'), get('galaxies.bin', 'arrayBuffer'), get('quasars.bin', 'arrayBuffer'),
-    get('named.json', 'json'), get('nearby.json', 'json'), 
-    ...['earth.jpg', 'clouds.jpg', 'lights.jpg', 'moon.jpg'].map(async f => createImageBitmap(await get(f, 'blob'), { colorSpaceConversion: 'none' }))]);
+    get('named.json', 'json'), get('nearby.json', 'json')]);
+  const coming = pictures(get);
   named = names;
   const g = galaxy(), rnd = random(3);
   // The rest of the neighbourhood. Andromeda, Triangulum and the two clouds are drawn on their own.
@@ -58,12 +58,23 @@ async function load() {
     haze: gl.cloudMesh(g.haze), dust: gl.cloudMesh(g.dust), glitter: gl.cloudMesh(g.stars),
     nearby: gl.cloudMesh(new Float32Array(soft)), clouds: gl.cloudMesh(new Float32Array(loose)),
   };
-  maps = { Earth: [gl.picture(earth), gl.picture(clouds, true), gl.picture(lights, true)], Moon: [gl.picture(moon)] };
   for (const l of LANDMARKS) {
     if (l.star) l.at = named[l.star];
     if (l.near) l.at = nearby[l.near].slice(1, 4);
     if (l.at?.some(v => !Number.isFinite(v)) || (!l.at && !l.body)) throw new Error(`No position for ${l.name}`);
   }
+  await Promise.race([coming, new Promise(r => setTimeout(r, 1500))]);
+}
+// The pictures of Earth and the Moon. On a slow connection the map opens without them, with a plain
+// blue Earth and grey Moon until they arrive.
+async function pictures(get) {
+  const plain = (...rgb) => gl.picture(new ImageData(new Uint8ClampedArray([...rgb, 255]), 1, 1));
+  maps = { Earth: [plain(22, 48, 92), gl.none, gl.none], Moon: [plain(120, 116, 112)] };
+  const small = Math.min(screen.width, screen.height) < 600 || gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) < 4096;
+  await Promise.all([['Earth', 0, small ? 'earth-small.jpg' : 'earth.jpg'], ['Earth', 1, 'clouds.jpg', true], ['Earth', 2, 'lights.jpg', true], ['Moon', 0, 'moon.jpg']].map(async ([body, i, file, grey]) => {
+    try { maps[body][i] = gl.picture(await createImageBitmap(await get(file, 'blob'), { colorSpaceConversion: 'none' }), grey); }
+    catch (e) { console.warn('Left out a picture', e); }
+  }));
 }
 // Graphics drivers do a lot of work the first time each thing is drawn, so draw every stop once
 // while the loading screen is still up. Otherwise each would freeze the first journey for a moment.
@@ -71,11 +82,13 @@ async function rehearse() {
   for (let i = 0; i < 60 && gl.hatched() === 'wait'; i++) await new Promise(r => setTimeout(r, 25));
   const now = new Date();
   placeBodies(now);
+  fade = 1;
   for (const i of [LAST, 5.6, 5, 4, 3, 2, 1, ...(gl.hatched() === 'yes' ? [TURTLE] : []), 0]) {
     s = i;
     aim();
     draw(now);
   }
+  fade = 0;
 }
 function aim() {
   view = look({ s, yaw, pitch, aspect: innerWidth / innerHeight }, bodies.Earth);
@@ -97,10 +110,7 @@ function placeBodies(now) {
   const m = toGal(moon);
   bodies.moonAway = m;
   bodies.Moon = bodies.Earth.map((v, i) => v + m[i]);
-  // The Moon keeps the same face towards us, its north close to the north of our orbit.
-  const facing = m.map(v => -v / Math.hypot(...m)), north = sky.ECL_TO_GAL.map(r => r[2]), up = north.map((v, i) => v - facing[i] * north.reduce((t, w, j) => t + w * facing[j], 0));
-  const top = up.map(v => v / Math.hypot(...up)), side = [0, 1, 2].map(i => top[(i + 1) % 3] * facing[(i + 2) % 3] - top[(i + 2) % 3] * facing[(i + 1) % 3]);
-  bodies.ground = { Earth: sky.galToGround(now), Moon: [facing, side, top] };
+  bodies.ground = { Earth: sky.galToGround(now), Moon: sky.galToMoon(m) };
   const hour = Math.floor(now / 3600000);
   if (hour === orbitHour) return;
   orbitHour = hour;
@@ -575,8 +585,13 @@ function frame(t) {
   clock += dt;
   if (!held && !still.matches) drift += dt;   // stops where it is, so nothing jumps
   fade = Math.min(1, fade + dt / 1.6);
-  // If frames keep coming late, draw fewer pixels.
-  if (real < 0.2) { slow += real; if (++frames === 45) { if (slow / 45 > 0.0215 && gl.quality > 0.5) gl.quality = Math.max(0.5, gl.quality * 0.82); slow = frames = 0; } }
+  // If frames keep coming late, draw fewer pixels. One slow moment is not enough.
+  if (real < 0.2) slow += real, frames++;
+  if (frames === 45) {
+    strain = slow / 45 > 0.0215 ? strain + 1 : 0;
+    if (strain === 2) { gl.quality = Math.max(0.5, gl.quality * 0.82); strain = 0; }
+    slow = frames = 0;
+  }
   const now = new Date();
   placeBodies(now);
   move(dt);

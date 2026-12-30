@@ -158,7 +158,7 @@ dialog {
 dialog::backdrop { background: #05070bb0; }
 dialog h2 { font-size: 1.625rem; }
 dialog h2:focus-visible { outline: none; }
-dialog h3 { margin-top: 1.5rem; color: var(--quiet); font-size: 1rem; }
+dialog h3 { margin-top: 1.5rem; color: var(--quiet); font-size: 1.0625rem; font-weight: 500; }
 dialog ul { padding-left: 1.1rem; }
 dialog li { margin-top: .25rem; }
 dialog button { margin-top: 1.5rem; }

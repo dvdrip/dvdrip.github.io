@@ -209,8 +209,8 @@ dialog button { margin-top: 1.5rem; }
 /* Very small, or zoomed a long way in */
 @media (max-width: 480px) and (max-height: 500px) {
   #title, #size { display: none; }
-  #tools { flex-wrap: wrap; right: 3.5rem; }
-  #tools button { padding: 0 .5rem; font-size: .875rem; }
+  #tools { flex-wrap: wrap; right: 3rem; gap: .5rem .25rem; }
+  #tools button { padding: 0 .25rem; font-size: .8125rem; }
   #place { width: calc(100vw - 4.5rem); bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 96px + .25rem); }
   #text { font-size: .8125rem; line-height: 1.25; }
 }

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import * as sky from '../js/sky.js';
 import { TELESCOPES, alongOrbit, fromTable, tracker, usable, below, whereabouts } from '../js/telescopes.js';
+import { mend } from '../tools/mend.js';
 
 const data = JSON.parse(await readFile(new URL('../data/telescopes.json', import.meta.url)));
 const apart = (a, b) => Math.hypot(...a.map((v, i) => v - b[i]));
@@ -45,10 +46,25 @@ test('Hubble stays between 28.6 degrees north and south', () => {
   assert.match(whereabouts(TELESCOPES[0], t.at(TELESCOPES[0], new Date('2026-12-30T12:00Z')), new Date('2026-12-30T12:00Z')), /^\d{3} kilometres above \d+° (north|south), \d+° (east|west)$/);
 });
 test('only fresher, sane orbits replace the saved ones', () => {
-  const t = tracker({ orbits: [HST], tables: {} }), day = new Date('2027-01-02T00:00Z'), before = t.at(TELESCOPES[0], day);
-  t.refresh([{ ...HST, EPOCH: '2020-01-01T00:00:00' }, { ...HST, EPOCH: '2027-01-01T00:00:00', MEAN_MOTION: 'x' }, { ...HST, NORAD_CAT_ID: 1 }, null].filter(Boolean));
+  const t = tracker({ orbits: [HST], tables: {} }), day = new Date('2027-01-02T00:00Z'), now = +day, before = t.at(TELESCOPES[0], day);
+  t.refresh([{ ...HST, EPOCH: '2020-01-01T00:00:00' }, { ...HST, EPOCH: '2027-01-01T00:00:00', MEAN_MOTION: 'x' }, { ...HST, NORAD_CAT_ID: 1 }, { ...HST, EPOCH: '9999-01-01T00:00:00' }, null], now);
   assert.deepEqual(t.at(TELESCOPES[0], day), before);
-  t.refresh([{ ...HST, EPOCH: '2027-01-01T00:00:00' }]);
+  t.refresh([{ ...HST, EPOCH: '2027-01-01T00:00:00' }], now);
   assert.ok(t.age(TELESCOPES[0], day) === 1);
-  assert.equal(usable({ ...HST, ECCENTRICITY: 1.2 }), false);
+  assert.equal(usable({ ...HST, ECCENTRICITY: 1.2 }, now), false);
+});
+test('a hole in a table is bridged close to the truth, and said to be rough', () => {
+  const real = Array.from({ length: 60 }, (_, i) => [1.4e6 * Math.cos(i / 58), 1.4e6 * Math.sin(i / 58), 2e5 * Math.sin(i / 28)]);
+  const torn = real.map((p, i) => i > 20 && i < 30 ? real[20] : i >= 30 && i < 40 ? [0, 0, 0] : p), { out, holes, spans } = mend(torn);
+  out.forEach((p, i) => assert.ok(apart(p, real[i]) < 15000, `${i}: ${apart(p, real[i])}`));
+  assert.ok(holes >= 19 && holes <= 22 && spans.length === 1);
+  assert.equal(mend(real).holes, 0);
+  assert.throws(() => mend(torn.slice(20)));
+  const t = tracker(data), roman = TELESCOPES.find(s => s.id === 'roman');
+  assert.ok(t.rough(roman, new Date('2027-01-08T00:00Z')));
+  assert.ok(!t.rough(roman, new Date('2027-03-01T00:00Z')) && !t.rough(TELESCOPES[0], new Date('2027-01-08T00:00Z')));
+});
+test('without telescope data there is simply nothing to show', () => {
+  const t = tracker({ orbits: [], tables: {} }), day = new Date('2027-01-05T12:00Z');
+  for (const s of TELESCOPES) { assert.equal(t.at(s, day), null); assert.equal(t.age(s, day), 0); assert.deepEqual(t.path(s, day, () => [1, 0, 0]), []); assert.equal(whereabouts(s, null, day), 'No position right now'); }
 });

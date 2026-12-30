@@ -49,18 +49,21 @@ export function tracker({ orbits, tables }) {
   const orbit = Object.fromEntries(orbits.map(o => [o.NORAD_CAT_ID, o]));
   const toGal = date => product(EQ_TO_GAL, transpose(precession(date)));
   const at = (scope, date) => {
-    if (!scope.number) { const p = tables[scope.id] && fromTable(tables[scope.id], date); return p && times(ECL_TO_GAL, p); }
+    if (!scope.number) { const p = tables[scope.id] ? fromTable(tables[scope.id], date) : null; return p && times(ECL_TO_GAL, p); }
     return orbit[scope.number] ? times(toGal(date), alongOrbit(orbit[scope.number], date)) : null;
   };
   return {
     at,
-    refresh(list) {
-      for (const o of list) if (orbit[o.NORAD_CAT_ID] && usable(o) && Date.parse(`${o.EPOCH}Z`) > Date.parse(`${orbit[o.NORAD_CAT_ID].EPOCH}Z`)) orbit[o.NORAD_CAT_ID] = o;
+    refresh(list, now = Date.now()) {
+      for (const o of list) if (usable(o, now) && orbit[o.NORAD_CAT_ID] && Date.parse(`${o.EPOCH}Z`) > Date.parse(`${orbit[o.NORAD_CAT_ID].EPOCH}Z`)) orbit[o.NORAD_CAT_ID] = o;
     },
     // How old the orbit is, in days
-    age: (scope, date) => scope.number ? Math.max(0, (date - Date.parse(`${orbit[scope.number].EPOCH}Z`)) / 86400000) : 0,
+    age: (scope, date) => orbit[scope.number] ? Math.max(0, (date - Date.parse(`${orbit[scope.number].EPOCH}Z`)) / 86400000) : 0,
+    // Whether the date falls where the table was bridged by hand
+    rough: (scope, date) => !!tables[scope.id]?.rough?.some(([a, b]) => date > Date.parse(a) && date < Date.parse(b)),
     // One trip round, as points in km from Earth. The far ones are shown as they move against the Sun and Earth, or it would only be a circle round the Sun.
     path(scope, date, sunward, steps = 240) {
+      if (scope.number && !orbit[scope.number]) return [];
       if (scope.number || scope.id === 'tess') {
         const long = scope.number ? orbitSeconds(orbit[scope.number]) * 1000 : 13.7 * 86400000;
         return Array.from({ length: steps + 1 }, (_, i) => at(scope, new Date(+date - long * (1 - i / steps)))).filter(Boolean);
@@ -76,9 +79,9 @@ export function tracker({ orbits, tables }) {
   };
 }
 // Only numbers in a sensible range get in, whatever the other site sends.
-export function usable(o) {
+export function usable(o, now = Date.now()) {
   const inside = (k, a, b) => Number.isFinite(o?.[k]) && o[k] >= a && o[k] <= b;
-  return !!o && Number.isFinite(Date.parse(`${o.EPOCH}Z`)) && inside('MEAN_MOTION', 0.01, 17) && inside('ECCENTRICITY', 0, 0.95) && inside('INCLINATION', 0, 180)
+  return !!o && Date.parse(`${o.EPOCH}Z`) < now + 3 * 86400000 && inside('MEAN_MOTION', 0.01, 17) && inside('ECCENTRICITY', 0, 0.95) && inside('INCLINATION', 0, 180)
     && inside('RA_OF_ASC_NODE', 0, 360) && inside('ARG_OF_PERICENTER', 0, 360) && inside('MEAN_ANOMALY', 0, 360) && inside('MEAN_MOTION_DOT', -1, 1);
 }
 
@@ -90,7 +93,7 @@ export function below(gal, date) {
 }
 const round = n => (n >= 1e6 ? `${(n / 1e6).toFixed(2)} million` : n >= 10000 ? (Math.round(n / 1000) * 1000).toLocaleString('en-US') : Math.round(n).toLocaleString('en-US'));
 export function whereabouts(scope, gal, date) {
-  if (!gal) return 'No position for this date';
+  if (!gal) return 'No position right now';
   const { lat, lon, up } = below(gal, date);
   if (!scope.low) return `${round(up)} kilometres away`;
   return `${round(up)} kilometres above ${Math.abs(lat).toFixed(0)}° ${lat < 0 ? 'south' : 'north'}, ${Math.abs(lon).toFixed(0)}° ${lon < 0 ? 'west' : 'east'}`;

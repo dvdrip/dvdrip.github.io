@@ -25,7 +25,7 @@ let gl, mesh, maps, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
 let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, running = true;
-let scopes, asked = false, following = null, path = null, told = 0;
+let scopes, asked = false, following = null, path = null, told = 0, traced = 0;
 let speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
@@ -37,7 +37,8 @@ async function load() {
   const get = async (f, kind) => { const r = await fetch(`data/${f}`, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
   const [stars, galaxies, quasars, names, near, orbiting] = await Promise.all([
     get('stars.bin', 'arrayBuffer'), get('galaxies.bin', 'arrayBuffer'), get('quasars.bin', 'arrayBuffer'),
-    get('named.json', 'json'), get('nearby.json', 'json'), get('telescopes.json', 'json')]);
+    get('named.json', 'json'), get('nearby.json', 'json'), 
+    get('telescopes.json', 'json').catch(e => { console.warn('No telescopes', e); return { orbits: [], tables: {} }; })]);
   scopes = tracker(orbiting);
   const coming = pictures(get);
   named = names;
@@ -337,11 +338,14 @@ const announce = t => { $('say').textContent = t; };
 // A place is read out once, however often the marker has talked in between.
 const say = entry => { if (placed !== entry) { placed = entry; announce(`${entry.name}. ${entry.size}. ${entry.text}`); } };
 function choose(l) {
+  mark(l);
+  say(l ?? stopAt(stopShown));
+}
+function mark(l) {
   chosen = l;
-  if (!l) following = null;
+  following = null;
   for (const e of buttons) e.b.setAttribute('aria-pressed', String(e.l === l));
   show(l ?? stopAt(stopShown));
-  say(l ?? stopAt(stopShown));
 }
 
 // ---- Telescopes
@@ -353,7 +357,7 @@ async function refresh() {
   const KEEP = 'orbits', HOURS = 6;
   try {
     const old = JSON.parse(localStorage.getItem(KEEP) ?? 'null');
-    if (old && Date.now() - old.at < HOURS * 3600000) return scopes.refresh(old.list);
+    if (old && old.at <= Date.now() && Date.now() - old.at < HOURS * 3600000) return scopes.refresh(old.list);
   } catch { /* no storage, or an odd copy: ask again */ }
   try {
     const r = await fetch('https://celestrak.org/NORAD/elements/gp.php?GROUP=science&FORMAT=json', { signal: AbortSignal.timeout?.(15000), credentials: 'omit' });
@@ -366,20 +370,21 @@ async function refresh() {
 }
 function trace(l) {
   const points = scopes.path(l.scope, new Date(), d => sky.times(sky.ECL_TO_GAL, sky.planet('Earth', d)));
-  if (path) gl.gl.deleteVertexArray(path.vao);
+  traced = clock;
+  if (path) gl.drop(path);
   path = points.length > 1 ? gl.lineMesh(new Float32Array(points.flatMap((p, i) => [...p.map(v => v / 1e6), i / (points.length - 1)]))) : null;
 }
 const nowAt = l => {
   const now = new Date(), old = scopes.age(l.scope, now), at = scopes.at(l.scope, now);
-  return whereabouts(l.scope, at, now) + (at && old > (l.scope.low ? 7 : 60) ? `, roughly. Its last known orbit is ${Math.round(old)} days old` : '');
+  return whereabouts(l.scope, at, now) + (at && old > (l.scope.low ? 7 : 60) ? `, roughly. Its last known orbit is ${Math.round(old)} days old` : at && scopes.rough(l.scope, now) ? ', roughly' : '');
 };
 function find(l) {
   refresh();
   const at = scopes.at(l.scope, new Date());
   if (!at) return;
-  travel(l.scope.low ? LAST : nearer(Math.hypot(...at) * KM * 3.6));
+  travel(l.scope.low ? LAST : nearer(Math.hypot(...at) * KM * 3.6), 0, l.name);
   l.size = nowAt(l);
-  choose(l);
+  mark(l);   // read out on arrival
   if (trip) trip.pick = l;
   following = l;
   trace(l);
@@ -422,7 +427,8 @@ function panel() {
   if (clock - told > 1) {
     told = clock;
     if (chosen?.scope) { chosen.size = nowAt(chosen); if ($('size').textContent !== chosen.size) { $('size').textContent = chosen.size; requestAnimationFrame(measure); } }
-    if ($('finder')?.open) listWhere();
+    // Keep the trail joined to the telescope.
+    if (chosen?.scope && path && clock - traced > (chosen.scope.low ? 8 : 600)) trace(chosen);
   }
   if (s > 4.8) refresh();
   const i = Math.round(s);
@@ -433,7 +439,7 @@ function panel() {
     if (!chosen) show(stopAt(i));
   }
   // Say where we are on arrival, but not while it wanders by itself.
-  if (!trip && !roaming && Math.abs(target - s) < 0.02 && !chosen) say(stopAt(i));
+  if (!trip && !roaming && Math.abs(target - s) < 0.02) say(chosen ?? stopAt(i));
   $('rail').style.setProperty('--at', (Math.max(0, s) / LAST).toFixed(4));
   const widest = Math.min(190, innerWidth * 0.4), perPixel = view.D * 2 / view.f / innerHeight, bar = scaleBar(widest * perPixel);
   $('bar').style.width = `${(bar.length / perPixel).toFixed(1)}px`;
@@ -478,7 +484,7 @@ function tapped(x, y) {
 
 // ---- Moving about
 
-function travel(to, quick) {
+function travel(to, quick, name = stopAt(to).name) {
   if (chosen) {
     chosen = null;
     for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
@@ -488,11 +494,11 @@ function travel(to, quick) {
   guided = true;
   swing = [0, 0];
   roaming = !!quick;
-  if (!roaming && Math.abs(to - s) > 0.1) placed = null, announce(`Travelling to ${stopAt(to).name}`);
+  if (!roaming && Math.abs(to - s) > 0.1) placed = null, announce(`Travelling to ${name}`);
   if (still.matches) { trip = { to, jump: true, t: 0 }; return; }
   const far = Math.abs(to - s);
   if (far < 0.01) { trip = null; target = to; return; }
-  trip = { from: s, to, t: 0, length: quick ?? clamp(far * 6.5, 4, 38) };
+  trip = { from: s, to, t: 0, length: quick || clamp(far * 6.5, 4, 38) };
 }
 function zoom(by) {
   if (by < 0 && trip?.to === TURTLE) return;   // already on the way out

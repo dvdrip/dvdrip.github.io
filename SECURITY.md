@@ -6,4 +6,4 @@ Use [Report a vulnerability](https://github.com/dvdrip/dvdrip.github.io/security
 
 This is a one-person project, so there is no guaranteed response time. Fixes go live from `master`. There are no older versions to update.
 
-The site has no accounts, no server of its own and no outside requests, and it saves nothing in your browser.
+The site has no accounts and no server of its own. It makes one outside request, to celestrak.org for telescope orbits, and saves the answer in your browser. It checks every number in that answer before using it.

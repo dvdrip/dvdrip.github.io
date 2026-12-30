@@ -30,7 +30,7 @@ If your system asks for reduced motion, the map stays still and moves between st
 | 868 close galaxies | Updated Nearby Galaxy Catalog (Karachentsev and others 2013) |
 | 45,000 quasars, an even sample | Million Quasars catalogue (Flesch) |
 | Planet positions, right now | [JPL's approximate elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html), good until 2050 |
-| Hubble, Chandra, XMM-Newton and Fermi, right now | Orbits from [CelesTrak](https://celestrak.org/), refreshed in the browser every six hours |
+| Hubble, Chandra, XMM-Newton and Fermi, right now | Orbits from [CelesTrak](https://celestrak.org/), fetched by the browser at most once a visit, and reused for six hours |
 | Webb, Roman, Euclid and TESS, right now | [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) tables, saved in `data/` until 2028 |
 | Earth's land, sea, clouds and city lights, and the Moon's face | NASA satellite pictures. The seabed is shaded from depth charts |
 
@@ -78,7 +78,7 @@ To save newer telescope orbits and tables:
 node tools/build-telescopes.js
 ```
 
-The Webb, Roman and Euclid tables end in December 2028 and TESS's in June 2028. After that the map shows no position for them until this is run again.
+The tables reach two years ahead, or as far as NASA's forecast goes. The current ones end in December 2028 for Webb, Roman and Euclid, and in June 2028 for TESS. After that the map shows no position for them until this is run again.
 
 To rebuild the pictures of Earth and the Moon (Windows only), save the four NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg`, `clouds.jpg`, `night.jpg` and `moon.jpg`, then:
 

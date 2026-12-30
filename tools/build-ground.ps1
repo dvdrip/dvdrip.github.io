@@ -41,8 +41,6 @@ public static class Pieces {
       a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); } });
     Write(b, a); return b;
   }
-  // The clouds are what the cloudy picture has over the clear one. The small picture of the clouds alone says
-  // how much there should be in each spot, so that bright sand and ice are not taken for cloud.
   // The two ends of the clouds are from different days. Bring them to the same brightness, then let the last few pixels run into each other.
   static void Join(byte[] a, int w, int h, int s) {
     int wide = w / 40, thin = w / 340, tall = w / 400; var gap = new double[h];
@@ -55,6 +53,8 @@ public static class Pieces {
     });
   }
   static void Put(byte[] a, int i, double v) { a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); }
+  // The clouds are what the cloudy picture has over the clear one. The small picture of the clouds alone says
+  // how much there should be in each spot, so that bright sand and ice are not taken for cloud.
   public static Bitmap Clouds(string cloudy, string clear, string small) {
     using (var with = Load(cloudy)) using (var bare = Load(clear)) using (var few = Load(small)) {
       int w = with.Width, h = with.Height, s = Stride(w); byte[] a = Read(with), b = Read(bare);

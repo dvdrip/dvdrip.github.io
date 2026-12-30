@@ -1,14 +1,13 @@
-# Makes data/earth.jpg, earth-small.jpg, clouds.jpg, lights.jpg and moon.jpg from four NASA pictures. Windows only.
-# Save them in one folder as ground.jpg, clouds.jpg, night.jpg and moon.jpg (links in data/README.md), then:
+# Makes data/earth.jpg, earth-small.jpg, clouds.jpg and moon.jpg from three NASA pictures. Windows only.
+# Save them in one folder as ground.jpg, clouds.jpg and moon.jpg (links in data/README.md), then:
 #   powershell -ExecutionPolicy Bypass -File tools/build-earth.ps1 <folder>
 param([Parameter(Mandatory)][string]$From)
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
 using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices;
 public static class Pictures {
-  // kind 0 keeps the colours, 1 makes it grey, 2 keeps only the city lights
+  // kind 0 keeps the colours, 1 makes it grey
   public static void Make(string from, string to, int w, int h, int kind, long quality) {
     using (var src = new Bitmap(from)) using (var dst = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
-      if (kind == 2) Each(src, (r, g, b) => Math.Max(0, Math.Min(255, (Math.Min(r, g) - 58) * 255 / 170)));
       using (var g = Graphics.FromImage(dst)) using (var wrap = new ImageAttributes()) {
         g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
         wrap.SetWrapMode(WrapMode.TileFlipXY);
@@ -32,10 +31,9 @@ public static class Pictures {
 }
 '@
 $ErrorActionPreference = 'Stop'
-foreach ($f in 'ground', 'clouds', 'night', 'moon') { if (-not (Test-Path "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
+foreach ($f in 'ground', 'clouds', 'moon') { if (-not (Test-Path "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
 $from = (Resolve-Path $From).Path; $to = (Resolve-Path "$PSScriptRoot/../data").Path
 [Pictures]::Make("$from/ground.jpg", "$to/earth.jpg", 4096, 2048, 0, 80)
 [Pictures]::Make("$from/ground.jpg", "$to/earth-small.jpg", 2048, 1024, 0, 80)
 [Pictures]::Make("$from/clouds.jpg", "$to/clouds.jpg", 2048, 1024, 1, 72)
-[Pictures]::Make("$from/night.jpg", "$to/lights.jpg", 2048, 1024, 2, 72)
 [Pictures]::Make("$from/moon.jpg", "$to/moon.jpg", 1024, 512, 0, 80)

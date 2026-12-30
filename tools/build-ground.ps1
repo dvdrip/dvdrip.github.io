@@ -1,26 +1,70 @@
-# Cuts NASA's 21600 x 10800 picture of Earth into the 128 pieces in data/ground, used close to the ground. Windows only.
-# Save the picture (link in data/README.md), then:
-#   powershell -ExecutionPolicy Bypass -File tools/build-ground.ps1 <picture>
-param([Parameter(Mandatory)][string]$Picture)
+# Makes the sharp pieces used close to Earth: data/ground, data/clouds and data/lights, and data/lights.jpg. Windows only.
+# Save four pictures in one folder as ground.jpg, cloudy.jpg, clear.jpg and night.jpg (links in data/README.md), then:
+#   powershell -ExecutionPolicy Bypass -File tools/build-ground.ps1 <folder>
+param([Parameter(Mandatory)][string]$From)
 $ErrorActionPreference = 'Stop'
 Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
-using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging;
+using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices; using System.Threading.Tasks;
 public static class Pieces {
-  // Each piece is 1024 pixels wide: 1022 of its own and one from the neighbour on every side, so the joins don't show.
-  public static void Cut(string from, string to, int across, int down) {
+  const PixelFormat RGB = PixelFormat.Format24bppRgb;
+  public static Bitmap Load(string from) { using (var f = new Bitmap(from)) return f.Clone(new Rectangle(0, 0, f.Width, f.Height), RGB); }
+  static byte[] Read(Bitmap b) { var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadOnly, RGB); var a = new byte[d.Stride * b.Height]; Marshal.Copy(d.Scan0, a, 0, a.Length); b.UnlockBits(d); return a; }
+  static void Write(Bitmap b, byte[] a) { var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.WriteOnly, RGB); Marshal.Copy(a, 0, d.Scan0, a.Length); b.UnlockBits(d); }
+  static int Stride(int w) { return (w * 3 + 3) / 4 * 4; }
+  static void Draw(Bitmap src, Bitmap dst, float x, float y, float w, float h) {
+    using (var g = Graphics.FromImage(dst)) using (var wrap = new ImageAttributes()) {
+      g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality; wrap.SetWrapMode(WrapMode.TileFlipXY);
+      g.DrawImage(src, new Rectangle(0, 0, dst.Width, dst.Height), x, y, w, h, GraphicsUnit.Pixel, wrap);
+    }
+  }
+  static Bitmap Sized(Bitmap src, int w, int h) { var d = new Bitmap(w, h, RGB); Draw(src, d, 0, 0, src.Width, src.Height); return d; }
+  static void Save(Bitmap b, string to, long quality) {
     var jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
-    using (var file = new Bitmap(from)) using (var src = file.Clone(new Rectangle(0, 0, file.Width, file.Height), PixelFormat.Format24bppRgb))
-    using (var dst = new Bitmap(1024, 1024, PixelFormat.Format24bppRgb)) using (var g = Graphics.FromImage(dst)) using (var wrap = new ImageAttributes()) {
-      g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-      wrap.SetWrapMode(WrapMode.TileFlipXY);
+    using (var p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(Encoder.Quality, quality); b.Save(to, jpeg, p); }
+  }
+  public static void Small(Bitmap src, string to) { using (var s = Sized(src, 2048, 1024)) Save(s, to, 72); }
+  // Each piece is 1024 pixels wide: 1022 of its own and one from the neighbour on every side, so the joins don't show.
+  public static void Cut(Bitmap src, string to, int across, int down, long quality) {
+    using (var dst = new Bitmap(1024, 1024, RGB)) {
       float w = (float)src.Width / across, h = (float)src.Height / down, x = w / 1022, y = h / 1022;
       for (int row = 0; row < down; row++) for (int col = 0; col < across; col++) {
-        g.DrawImage(src, new Rectangle(0, 0, 1024, 1024), col * w - x, row * h - y, w + 2 * x, h + 2 * y, GraphicsUnit.Pixel, wrap);
-        using (var p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(Encoder.Quality, 78L); dst.Save(to + "/" + row + "-" + col + ".jpg", jpeg, p); }
+        Draw(src, dst, col * w - x, row * h - y, w + 2 * x, h + 2 * y);
+        Save(dst, to + "/" + row + "-" + col + ".jpg", quality);
       }
+    }
+  }
+  // City lights are yellowish. The moonlit ground and snow around them are bluish, and go.
+  public static Bitmap Lights(string from) {
+    var b = Load(from); int w = b.Width, s = Stride(w); var a = Read(b);
+    Parallel.For(0, b.Height, y => { for (int i = y * s, end = i + w * 3; i < end; i += 3) {
+      double v = (Math.Min(a[i + 2], a[i + 1]) - 58) * 1.5 * Math.Max(0, Math.Min(1, (a[i + 2] - a[i] + 14) / 12.0));
+      a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); } });
+    Write(b, a); return b;
+  }
+  // The clouds are what the cloudy picture has over the clear one. The small picture of the clouds alone says
+  // how much there should be in each spot, so that bright sand and ice are not taken for cloud.
+  public static Bitmap Clouds(string cloudy, string clear, string small) {
+    using (var with = Load(cloudy)) using (var bare = Load(clear)) using (var few = Load(small)) {
+      int w = with.Width, h = with.Height, s = Stride(w); byte[] a = Read(with), b = Read(bare);
+      Parallel.For(0, h, y => { for (int i = y * s, end = i + w * 3; i < end; i += 3) {
+        double v = 1;
+        for (int c = 0; c < 3; c++) v = Math.Min(v, (a[i + c] - b[i + c]) / (255.0 - Math.Min((int)b[i + c], 235)));
+        a[i] = a[i + 1] = a[i + 2] = (byte)(255 * Math.Max(0, Math.Min(1, v))); } });
+      Write(with, a);
+      using (var less = Sized(with, few.Width, few.Height)) using (var soft = Sized(less, w, h)) using (var much = Sized(few, w, h)) {
+        byte[] m = Read(soft), g = Read(much);
+        Parallel.For(0, h, y => { for (int i = y * s, end = i + w * 3; i < end; i += 3) {
+          double v = g[i + 1] * (a[i] + 14.0) / (m[i] + 14.0);
+          a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); } });
+      }
+      var o = new Bitmap(w, h, RGB); Write(o, a); return o;
     }
   }
 }
 '@
-$to = (New-Item -ItemType Directory -Force "$PSScriptRoot/../data/ground").FullName
-[Pieces]::Cut((Resolve-Path -LiteralPath $Picture).Path, $to, 16, 8)
+foreach ($f in 'ground', 'cloudy', 'clear', 'night') { if (-not (Test-Path -LiteralPath "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
+$from = (Resolve-Path -LiteralPath $From).ProviderPath; $data = (Resolve-Path "$PSScriptRoot/../data").ProviderPath
+foreach ($d in 'ground', 'clouds', 'lights') { $null = New-Item -ItemType Directory -Force "$data/$d" }
+$b = [Pieces]::Load("$from/ground.jpg"); [Pieces]::Cut($b, "$data/ground", 16, 8, 78); $b.Dispose()
+$b = [Pieces]::Clouds("$from/cloudy.jpg", "$from/clear.jpg", "$data/clouds.jpg"); [Pieces]::Cut($b, "$data/clouds", 8, 4, 66); $b.Dispose()
+$b = [Pieces]::Lights("$from/night.jpg"); [Pieces]::Small($b, "$data/lights.jpg"); [Pieces]::Cut($b, "$data/lights", 16, 8, 74); $b.Dispose()

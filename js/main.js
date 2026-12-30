@@ -2,7 +2,7 @@ import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
 import { look, over, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, CLOSEST, TURTLE, EDGE } from './camera.js';
-import { wanted, shelf, SIDE, ACROSS, DOWN } from './ground.js';
+import { wanted, shelf, SIDE, SETS } from './ground.js';
 import { pace } from './pace.js';
 import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
 import { PROBES } from './finds.js';
@@ -28,7 +28,7 @@ let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
 let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, running = true;
 let scopes, asked = false, following = null, path = null, told = 0, traced = 0;
-let found = null, pieces = null, looked = 0, speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
+let found = null, pieces = {}, looked = 0, speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
@@ -85,29 +85,40 @@ async function pictures(get) {
     catch (e) { console.warn('Left out a picture', e); }
   }));
 }
-// Close to the ground, fetch sharp pieces of it. Without them the whole picture still shows, only softer.
+// Close to the ground, fetch sharp pieces of it, and of the clouds and city lights. Without them the whole pictures still show, only softer.
 function sharpen(dt) {
   // How many of a piece's pixels one on the screen covers. Any more than this and none of the detail would show.
-  const covers = (view.D / sky.EARTH_RADIUS - 1) / gl.px * SIDE * ACROSS / (2 * Math.PI);
-  if (view.near > 0 && covers < 3.5 && !navigator.connection?.saveData) {
-    if (!pieces) {
-      const slots = Math.min(screen.width, screen.height) < 600 ? 14 : 24;   // 4 MB of graphics memory each
-      gl.shelve(slots, SIDE, ACROSS, DOWN);
-      pieces = shelf(slots, async key => {
-        const r = await fetch(`data/ground/${Math.floor(key / ACROSS)}-${key % ACROSS}.jpg`, { signal: AbortSignal.timeout?.(60000) });
-        if (!r.ok) throw new Error(r.status);
-        return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
-      }, (slot, image) => gl.putPiece(slot, image));
-    }
-    if (clock - looked > 0.2) {
-      looked = clock;
-      const across = [0, 1, 2].map(c => sky.times(bodies.ground.Earth, view.rows[c]));   // the screen's axes, seen from the ground
-      pieces.want(wanted({ centre: view.seen(bodies.Earth), radius: sky.EARTH_RADIUS / view.D, sun: view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth))),
-        toGround: n => [0, 1, 2].map(k => across[0][k] * n[0] + across[1][k] * n[1] + across[2][k] * n[2]),
-        wide: innerWidth / innerHeight / view.f, high: 1 / view.f, lift: view.lift }), clock);
+  const covers = (view.D / sky.EARTH_RADIUS - 1) / gl.px * SIDE * SETS.ground.across / (2 * Math.PI);
+  if (view.near > 0 && covers < 3.5 && !navigator.connection?.saveData && clock - looked > 0.2) {
+    looked = clock;
+    const phone = Math.min(screen.width, screen.height) < 600 ? 1 : 0;
+    const across = [0, 1, 2].map(c => sky.times(bodies.ground.Earth, view.rows[c]));   // the screen's axes, seen from the ground
+    const turned = drift * 0.00015 * 2 * Math.PI, ct = Math.cos(turned), st = Math.sin(turned);   // the clouds have moved on by this much
+    const eye = { centre: view.seen(bodies.Earth), radius: sky.EARTH_RADIUS / view.D, sun: view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth))),
+      wide: innerWidth / innerHeight / view.f, high: 1 / view.f, lift: view.lift };
+    for (const [name, set] of Object.entries(SETS)) {
+      const list = wanted({ ...eye, set, toGround: n => {
+        const [x, y, z] = [0, 1, 2].map(k => across[0][k] * n[0] + across[1][k] * n[1] + across[2][k] * n[2]);
+        return name === 'clouds' ? [x * ct + y * st, y * ct - x * st, z] : [x, y, z];
+      } });
+      if (!pieces[name]) {
+        if (!list.length) continue;
+        gl.shelve(name, set.slots[phone], SIDE, set);
+        pieces[name] = shelf(set.slots[phone], async key => {
+          const r = await fetch(`data/${name}/${Math.floor(key / set.across)}-${key % set.across}.jpg`, { signal: AbortSignal.timeout?.(60000) });
+          if (!r.ok) throw new Error(r.status);
+          return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+        }, (slot, image) => gl.putPiece(name, slot, image));
+      }
+      pieces[name].want(list, clock);
     }
   }
-  if (pieces?.step(dt, clock)) gl.listPieces(pieces.held);
+  let room = true;   // for one new piece a frame, of any kind
+  for (const [name, p] of Object.entries(pieces)) {
+    const now = room && p.due;
+    if (p.step(dt, clock, now)) gl.listPieces(name, p.held);
+    if (now) room = false;
+  }
 }
 // Graphics drivers do a lot of work the first time each thing is drawn, so draw every stop once
 // while the loading screen is still up. Otherwise each would freeze the first journey for a moment.

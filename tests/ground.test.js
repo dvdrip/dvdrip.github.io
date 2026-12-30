@@ -1,14 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
-import { wanted, pieceAt, shelf, ACROSS, DOWN } from '../js/ground.js';
+import { wanted, pieceAt, shelf, SETS } from '../js/ground.js';
 
+const { across: ACROSS, down: DOWN } = SETS.ground;
 const settle = () => new Promise(r => setTimeout(r, 0));
 
-test('every piece of the ground is there', async () => {
-  const there = new Set(await readdir(new URL('../data/ground/', import.meta.url)));
-  assert.equal(there.size, ACROSS * DOWN);
-  for (let k = 0; k < ACROSS * DOWN; k++) assert.ok(there.has(`${Math.floor(k / ACROSS)}-${k % ACROSS}.jpg`));
+test('every piece of the ground, clouds and lights is there', async () => {
+  for (const [name, { across, down }] of Object.entries(SETS)) {
+    const there = new Set(await readdir(new URL(`../data/${name}/`, import.meta.url)));
+    assert.equal(there.size, across * down, name);
+    for (let k = 0; k < across * down; k++) assert.ok(there.has(`${Math.floor(k / across)}-${k % across}.jpg`), `${name} ${k}`);
+  }
 });
 
 test('pieces run from the date line eastwards and from north to south', () => {
@@ -26,6 +29,10 @@ test('only pieces in view and in daylight are asked for, the middle one first', 
   assert.ok(list.length > 0 && list.length <= 12, `${list.length} pieces`);
   assert.ok([3 * ACROSS + 7, 3 * ACROSS + 8, 4 * ACROSS + 7, 4 * ACROSS + 8].includes(list[0]));
   assert.deepEqual(wanted({ ...view, sun: [0, 0, -1] }), []);
+  // City lights are the other way round
+  assert.deepEqual(wanted({ ...view, set: SETS.lights }), []);
+  assert.deepEqual(wanted({ ...view, set: SETS.lights, sun: [0, 0, -1] }), list);
+  assert.ok(wanted({ ...view, set: SETS.clouds }).every(k => k < 32));
   assert.deepEqual(wanted({ ...view, centre: [0, 0, 1.5] }), []);
 });
 

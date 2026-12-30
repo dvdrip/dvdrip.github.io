@@ -81,6 +81,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 
 | File | What it does |
 |---|---|
+| `js/start.js` | Makes sure no file is out of date, then opens the map |
 | `js/main.js` | Loading, input, labels and the drawing order |
 | `js/camera.js` | The journey: distance, direction and what to look at |
 | `js/sky.js` | Planets, Moon, coordinates and distances |

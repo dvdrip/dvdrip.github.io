@@ -31,7 +31,7 @@ let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 async function load() {
   gl = new Renderer(canvas);
   gl.hatch();
-  const get = async (f, kind) => { const r = await fetch(`data/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
+  const get = async (f, kind) => { const r = await fetch(`data/${f}`, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
   const [stars, galaxies, quasars, names, near] = await Promise.all([
     get('stars.bin', 'arrayBuffer'), get('galaxies.bin', 'arrayBuffer'), get('quasars.bin', 'arrayBuffer'),
     get('named.json', 'json'), get('nearby.json', 'json')]);

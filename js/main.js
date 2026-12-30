@@ -1,7 +1,7 @@
 import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
-import { look, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
+import { look, over, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, CLOSEST, TURTLE, EDGE } from './camera.js';
 import { pace } from './pace.js';
 import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
 import { PROBES } from './finds.js';
@@ -27,7 +27,7 @@ let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
 let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, running = true;
 let scopes, asked = false, following = null, path = null, told = 0, traced = 0;
-let speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
+let found = null, sharper = null, speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
@@ -78,11 +78,17 @@ async function load() {
 async function pictures(get) {
   const plain = (...rgb) => gl.picture(new ImageData(new Uint8ClampedArray([...rgb, 255]), 1, 1));
   maps = { Earth: [plain(22, 48, 92), gl.none, gl.none], Moon: [plain(120, 116, 112)] };
-  const small = Math.min(screen.width, screen.height) < 600 || gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) < 4096;
+  const room = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) >= 4096, small = Math.min(screen.width, screen.height) < 600 || !room;
   await Promise.all([['Earth', 0, small ? 'earth-small.jpg' : 'earth.jpg'], ['Earth', 1, 'clouds.jpg', true], ['Earth', 2, 'lights.jpg', true], ['Moon', 0, 'moon.jpg']].map(async ([body, i, file, grey]) => {
     try { maps[body][i] = gl.picture(await createImageBitmap(await get(file, 'blob'), { colorSpaceConversion: 'none' }), grey); }
     catch (e) { console.warn('Left out a picture', e); }
   }));
+  const fetchBig = async () => {   // small screens fetch the big one only when they come close
+    sharper = null;
+    try { const old = maps.Earth[0]; maps.Earth[0] = gl.picture(await createImageBitmap(await get('earth.jpg', 'blob'), { colorSpaceConversion: 'none' })); gl.gl.deleteTexture(old); }
+    catch (e) { console.warn('Kept the small picture for now', e); setTimeout(() => { sharper = fetchBig; }, 20000); }
+  };
+  if (small && room) sharper = fetchBig;
 }
 // Graphics drivers do a lot of work the first time each thing is drawn, so draw every stop once
 // while the loading screen is still up. Otherwise each would freeze the first journey for a moment.
@@ -91,7 +97,7 @@ async function rehearse() {
   const now = new Date();
   placeBodies(now);
   fade = 1;
-  for (const i of [LAST, 5.6, 5, 4, 3, 2, 1, ...(gl.hatched() === 'yes' ? [TURTLE] : []), 0]) {
+  for (const i of [CLOSEST, LAST, 5.6, 5, 4, 3, 2, 1, ...(gl.hatched() === 'yes' ? [TURTLE] : []), 0]) {
     s = i;
     aim();
     draw(now);
@@ -261,7 +267,7 @@ function hidden(p, [x, y, z, r]) {
   const far = Math.hypot(...p), t = (p[0] * x + p[1] * y + p[2] * z) / far;
   return far > t && t > 0 && Math.hypot(x - p[0] / far * t, y - p[1] / far * t, z - p[2] / far * t) < r;
 }
-const earthPixels = () => sky.EARTH_RADIUS / view.D * gl.px / gl.dpr;
+const earthPixels = () => sky.EARTH_RADIUS / Math.sqrt(view.D ** 2 - sky.EARTH_RADIUS ** 2) * gl.px / gl.dpr;
 const earthShown = () => smooth(0.8, 3, earthPixels());
 
 // ---- Labels
@@ -292,7 +298,9 @@ function labels() {
     if (!quip.box) quip.box = [$('here-text').offsetWidth, $('here-text').offsetHeight];
     const [w, h] = quip.box;
     // Up close the Earth is its own marker, so the words sit above it.
-    const y = close ? Math.max(h + 20, at[1] - earthPixels() - 12) : at[1];
+    let y = close ? Math.max(h + 20, at[1] - earthPixels() - 12) : at[1];
+    const top = close && $('title').getBoundingClientRect();   // and never on the title
+    if (top && y - h < top.bottom + 8 && at[0] - w / 2 < top.right + 8) y = top.bottom + 8 + h;
     here.style.transform = `translate(${at[0].toFixed(1)}px, ${y.toFixed(1)}px)`;
     here.classList.toggle('above', close);
     // Beside the marker, but never off the screen or under the line of stops.
@@ -414,11 +422,11 @@ function follow(l, dt) {
   let turnTo = l.stand?.yaw, tilt = l.stand?.pitch;
   if (l.low) {
     const v = sky.times(sky.transpose(sky.ECL_TO_GAL), placeOf(l).map((v, i) => v - bodies.Earth[i]));
-    turnTo = Math.atan2(v[1], v[0]) - 0.45; tilt = clamp(Math.asin(v[2] / Math.hypot(...v)) - 0.12, -1.2, 1.2);
+    [turnTo, tilt] = over(v, s);
   }
   const gap = Math.atan2(Math.sin(turnTo - yaw), Math.cos(turnTo - yaw)), k = still.matches ? 1 : (1 - Math.exp(-dt * 1.8)) * (1 - smooth(0.6, 1.4, Math.abs(s - (trip?.to ?? target))));
   yaw += gap * k; pitch += (tilt - pitch) * k;
-  if ((held || still.matches) && !trip && Math.abs(gap) < 0.02 && Math.abs(tilt - pitch) < 0.02) following = null;   // found it, now hold still
+  if ((held || still.matches) && !trip && Math.abs(target - s) < 0.001 && Math.abs(gap) < 0.02 && Math.abs(tilt - pitch) < 0.02) following = null, found = l;   // found it, now hold still
 }
 // For a few minutes after an update, a browser can pair this script with its saved copy of the older page, which has no list.
 const finder = !$('finder') ? [] : [['scope', 'Space telescopes'], ['probe', 'Space probes'], ['hole', 'Biggest black holes, and ours'], ['star', 'Biggest stars']].flatMap(([kind, title]) => {
@@ -457,6 +465,7 @@ function panel() {
     if (chosen?.scope && path && clock - traced > (chosen.low ? 8 : 600)) trace(chosen);
   }
   if (s > 4.8) refresh();
+  if (view.near > 0) sharper?.();
   const i = Math.round(s);
   if (i !== stopShown) {
     stopShown = i;
@@ -466,8 +475,8 @@ function panel() {
   }
   // Say where we are on arrival, but not while it wanders by itself.
   if (!trip && !roaming && Math.abs(target - s) < 0.02) say(chosen ?? stopAt(i));
-  $('rail').style.setProperty('--at', (Math.max(0, s) / LAST).toFixed(4));
-  const widest = Math.min(190, innerWidth * 0.4), perPixel = view.D * 2 / view.f / innerHeight, bar = scaleBar(widest * perPixel);
+  $('rail').style.setProperty('--at', (clamp(s, 0, LAST) / LAST).toFixed(4));
+  const widest = Math.min(190, innerWidth * 0.4), perPixel = view.range * 2 / view.f / innerHeight, bar = scaleBar(widest * perPixel);
   $('bar').style.width = `${(bar.length / perPixel).toFixed(1)}px`;
   if ($('distance').textContent !== bar.text) $('distance').textContent = bar.text;
 }
@@ -536,7 +545,7 @@ function zoom(by) {
   if (way && now !== way) flips = [...flips.filter(t => clock - t < 8), clock];
   if (flips.length >= 4) { flips = []; answer('lost'); }
   way = now;
-  const what = push(by, by < 0 ? target <= first : target >= LAST, clock);
+  const what = push(by, by < 0 ? target <= first : target >= CLOSEST, clock);
   if (what === 'out') gl.hatch();
   if (what === 'through' && first === 0 && gl.hatched() !== 'no') {   // you did insist
     first = TURTLE;
@@ -545,14 +554,17 @@ function zoom(by) {
     return;
   }
   if (what) answer(what !== 'through' ? what : first === TURTLE ? 'beyond' : 'out');
-  target = clamp(target + by, first, LAST);
+  target = clamp(target + by, first, CLOSEST);
+  if (chosen?.low && found === chosen) following = chosen;   // coming closer, keep it in the picture
   if (still.matches) s = target;
 }
+const grip = () => mix(1, 0.16, view?.near ?? 0);   // near the ground, a small turn goes a long way
 function turn(dx, dy) {
   guided = false;
-  following = null;
+  following = found = null;
   spin += Math.abs(dx);
   if (spin > 9) { spin = 0; answer('dizzy'); }
+  dx *= grip(); dy *= grip();
   if (still.matches) { yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45); }
   else { swing[0] += dx; swing[1] += dy; }   // spread over the next few frames
 }
@@ -605,7 +617,7 @@ function move(dt) {
       yaw += gap * (still.matches ? 1 : 1 - Math.exp(-dt * 0.9 * (s < 0 ? smooth(0, 0.3, -s) : smooth(5.1, 5.6, s))));
     }
   }
-  if (!held && !still.matches && !pointers.size && !chosen?.kind) yaw += dt * 0.014 * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
+  if (!held && !still.matches && !pointers.size && !chosen?.kind) yaw += dt * 0.014 * grip() * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
 
   // Left alone for a minute, it wanders by itself.
   const alone = (performance.now() - lastTouch) / 1000;
@@ -652,7 +664,7 @@ canvas.addEventListener('pointermove', e => {
 });
 canvas.addEventListener('pointerup', e => {
   if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 6) tapped(e.clientX, e.clientY);
-  else if (pointers.size === 1 && !still.matches && !held && e.timeStamp - moved < 60) swing = [swing[0] + fling[0] * 140, swing[1] + fling[1] * 140];   // let go while moving: roll on a little
+  else if (pointers.size === 1 && !still.matches && !held && e.timeStamp - moved < 60) swing = swing.map((v, i) => v + fling[i] * 140 * grip());   // let go while moving: roll on a little
   tap = null;
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {

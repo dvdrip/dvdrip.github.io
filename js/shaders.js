@@ -166,6 +166,9 @@ void main() {
     vec2 aside = vec2(dot(s, east) / (6.2831853 * round_), -dot(s, north) / 3.1415927) * 0.006 / max(sun, 0.25);
     vec2 sky = at + vec2(uTime * 0.00003, 0.0);
     float cloud = smoothstep(0.10, 0.92, textureGrad(uClouds, sky, dx, dy).r), shade = smoothstep(0.10, 0.92, textureGrad(uClouds, sky + aside, dx, dy).r);
+    // Close in, the picture of the clouds runs out of detail, so roughen their edges with made-up wisps.
+    float fine = smoothstep(0.7, 0.2, max(length(dx) * 2.0, length(dy)) * 1024.0);
+    if (fine > 0.0) { float wisp = (fbm(g * 90.0) - 0.5) * 2.6 * fine; cloud = clamp(cloud + wisp * cloud * (1.0 - cloud) * 2.0, 0.0, 1.0); }
     float sea = smoothstep(1.2, 2.2, c.b / (c.r + 0.002)), day = smoothstep(-0.10, 0.20, sun);
     vec3 look = reflect(d, n);
     float glint = max(dot(look, uSun), 0.0);

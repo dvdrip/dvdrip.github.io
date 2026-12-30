@@ -1,0 +1,41 @@
+# Makes data/earth.jpg, earth-small.jpg, clouds.jpg, lights.jpg and moon.jpg from four NASA pictures. Windows only.
+# Save them in one folder as ground.jpg, clouds.jpg, night.jpg and moon.jpg (links in data/README.md), then:
+#   powershell -ExecutionPolicy Bypass -File tools/build-earth.ps1 <folder>
+param([Parameter(Mandatory)][string]$From)
+Add-Type -ReferencedAssemblies System.Drawing -TypeDefinition @'
+using System; using System.Drawing; using System.Drawing.Drawing2D; using System.Drawing.Imaging; using System.Runtime.InteropServices;
+public static class Pictures {
+  // kind 0 keeps the colours, 1 makes it grey, 2 keeps only the city lights
+  public static void Make(string from, string to, int w, int h, int kind, long quality) {
+    using (var src = new Bitmap(from)) using (var dst = new Bitmap(w, h, PixelFormat.Format24bppRgb)) {
+      if (kind == 2) Each(src, (r, g, b) => Math.Max(0, Math.Min(255, (Math.Min(r, g) - 58) * 255 / 170)));
+      using (var g = Graphics.FromImage(dst)) using (var wrap = new ImageAttributes()) {
+        g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+        wrap.SetWrapMode(WrapMode.TileFlipXY);
+        g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, wrap);
+      }
+      if (kind == 1) Each(dst, (r, g, b) => (r * 54 + g * 183 + b * 19) >> 8);
+      var jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
+      using (var p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(Encoder.Quality, quality); dst.Save(to, jpeg, p); }
+    }
+  }
+  static void Each(Bitmap b, Func<int, int, int, int> f) {
+    var d = b.LockBits(new Rectangle(0, 0, b.Width, b.Height), ImageLockMode.ReadWrite, PixelFormat.Format24bppRgb);
+    var row = new byte[d.Stride];
+    for (int y = 0; y < b.Height; y++) {
+      var at = IntPtr.Add(d.Scan0, y * d.Stride); Marshal.Copy(at, row, 0, row.Length);
+      for (int x = 0; x < b.Width * 3; x += 3) row[x] = row[x + 1] = row[x + 2] = (byte)f(row[x + 2], row[x + 1], row[x]);
+      Marshal.Copy(row, 0, at, row.Length);
+    }
+    b.UnlockBits(d);
+  }
+}
+'@
+$ErrorActionPreference = 'Stop'
+foreach ($f in 'ground', 'clouds', 'night', 'moon') { if (-not (Test-Path "$From/$f.jpg")) { throw "$f.jpg is missing from $From" } }
+$from = (Resolve-Path $From).Path; $to = (Resolve-Path "$PSScriptRoot/../data").Path
+[Pictures]::Make("$from/ground.jpg", "$to/earth.jpg", 4096, 2048, 0, 80)
+[Pictures]::Make("$from/ground.jpg", "$to/earth-small.jpg", 2048, 1024, 0, 80)
+[Pictures]::Make("$from/clouds.jpg", "$to/clouds.jpg", 2048, 1024, 1, 72)
+[Pictures]::Make("$from/night.jpg", "$to/lights.jpg", 2048, 1024, 2, 72)
+[Pictures]::Make("$from/moon.jpg", "$to/moon.jpg", 1024, 512, 0, 80)

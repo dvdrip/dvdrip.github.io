@@ -2,7 +2,7 @@ import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
 import { look, sunny, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
-import { galaxy, web, drawEarth, random } from './shapes.js';
+import { galaxy, web, random } from './shapes.js';
 import { STOPS, TURTLE_STOP, LANDMARKS, scaleBar } from './places.js';
 import { HERE, AT_STOPS, AT_TURTLE, AWAY, reply, pusher } from './quips.js';
 
@@ -18,20 +18,22 @@ const LOOKS = {   // width of the dot in pixels, colour
   Jupiter: [12, [1.0, 0.82, 0.62]], Saturn: [11, [1.0, 0.86, 0.58]], Uranus: [9, [0.62, 0.92, 0.96]], Neptune: [9, [0.42, 0.56, 1.0]],
 };
 
-let gl, mesh, named, nearby, orbits, moonPath, orbitHour;
+let gl, mesh, maps, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
-let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
+let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, strain = 0, running = true;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
 
 async function load() {
   gl = new Renderer(canvas);
+  gl.hatch();
   const get = async (f, kind) => { const r = await fetch(`data/${f}`); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
-  const [stars, galaxies, quasars, names, near, earth] = await Promise.all([
+  const [stars, galaxies, quasars, names, near] = await Promise.all([
     get('stars.bin', 'arrayBuffer'), get('galaxies.bin', 'arrayBuffer'), get('quasars.bin', 'arrayBuffer'),
-    get('named.json', 'json'), get('nearby.json', 'json'), get('earth.json', 'json')]);
+    get('named.json', 'json'), get('nearby.json', 'json')]);
+  const coming = pictures(get);
   named = names;
   const g = galaxy(), rnd = random(3);
   // The rest of the neighbourhood. Andromeda, Triangulum and the two clouds are drawn on their own.
@@ -56,12 +58,41 @@ async function load() {
     haze: gl.cloudMesh(g.haze), dust: gl.cloudMesh(g.dust), glitter: gl.cloudMesh(g.stars),
     nearby: gl.cloudMesh(new Float32Array(soft)), clouds: gl.cloudMesh(new Float32Array(loose)),
   };
-  gl.earthMap(drawEarth(earth));
   for (const l of LANDMARKS) {
     if (l.star) l.at = named[l.star];
     if (l.near) l.at = nearby[l.near].slice(1, 4);
     if (l.at?.some(v => !Number.isFinite(v)) || (!l.at && !l.body)) throw new Error(`No position for ${l.name}`);
   }
+  await Promise.race([coming, new Promise(r => setTimeout(r, 1500))]);
+}
+// The pictures of Earth and the Moon. On a slow connection the map opens without them, with a plain
+// blue Earth and grey Moon until they arrive.
+async function pictures(get) {
+  const plain = (...rgb) => gl.picture(new ImageData(new Uint8ClampedArray([...rgb, 255]), 1, 1));
+  maps = { Earth: [plain(22, 48, 92), gl.none, gl.none], Moon: [plain(120, 116, 112)] };
+  const small = Math.min(screen.width, screen.height) < 600 || gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) < 4096;
+  await Promise.all([['Earth', 0, small ? 'earth-small.jpg' : 'earth.jpg'], ['Earth', 1, 'clouds.jpg', true], ['Earth', 2, 'lights.jpg', true], ['Moon', 0, 'moon.jpg']].map(async ([body, i, file, grey]) => {
+    try { maps[body][i] = gl.picture(await createImageBitmap(await get(file, 'blob'), { colorSpaceConversion: 'none' }), grey); }
+    catch (e) { console.warn('Left out a picture', e); }
+  }));
+}
+// Graphics drivers do a lot of work the first time each thing is drawn, so draw every stop once
+// while the loading screen is still up. Otherwise each would freeze the first journey for a moment.
+async function rehearse() {
+  for (let i = 0; i < 60 && gl.hatched() === 'wait'; i++) await new Promise(r => setTimeout(r, 25));
+  const now = new Date();
+  placeBodies(now);
+  fade = 1;
+  for (const i of [LAST, 5.6, 5, 4, 3, 2, 1, ...(gl.hatched() === 'yes' ? [TURTLE] : []), 0]) {
+    s = i;
+    aim();
+    draw(now);
+  }
+  fade = 0;
+}
+function aim() {
+  view = look({ s, yaw, pitch, aspect: innerWidth / innerHeight }, bodies.Earth);
+  view.lift = innerWidth <= 720 && innerHeight > innerWidth ? 0.24 : 0;
 }
 function sunAsStar() {
   const b = new DataView(new ArrayBuffer(16));
@@ -79,7 +110,7 @@ function placeBodies(now) {
   const m = toGal(moon);
   bodies.moonAway = m;
   bodies.Moon = bodies.Earth.map((v, i) => v + m[i]);
-  bodies.ground = sky.galToGround(now);
+  bodies.ground = { Earth: sky.galToGround(now), Moon: sky.galToMoon(m) };
   const hour = Math.floor(now / 3600000);
   if (hour === orbitHour) return;
   orbitHour = hour;
@@ -110,7 +141,7 @@ function draw(now) {
   gl.begin(view);
 
   // What it all rides on
-  const beneath = smooth(0.12, 0.6, -s), alone = 1 - 0.9 * smooth(0, 1, -s);
+  const beneath = smooth(0.12, 0.6, -s), alone = 1 - 0.9 * smooth(0, 1, -s), share = mix(1, 0.25, beneath);
   if (beneath > 0) {
     const there = gl.hatched();
     if (there === 'yes') gl.turtle({ centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: beneath, time: drift });
@@ -120,8 +151,9 @@ function draw(now) {
   // The far universe
   let k = on(9.4, 10.6);
   if (k > 0) {
-    gl.sphere(2, { centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: k * (1 + beneath * 2) });
-    gl.dots(mesh.web, { rot, off: origin, scale: 4.55e10 / D, gain: k * 0.7 * alone }, { slab: 0.07, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.03, 0.10] });
+    const rim = () => gl.sphere(2, { centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: k * (1 + beneath * 2) });
+    beneath > 0.5 ? rim() : gl.soft(rim);   // too faint and wide to need every pixel, until it shrinks to a ball
+    gl.dots(mesh.web, { rot, off: origin, scale: 4.55e10 / D, gain: k * 0.7 * alone / share }, { share, slab: 0.07, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.03, 0.10] });
   }
   k = on(9.4, 9.9, 10.2, 11.0);
   if (k > 0) gl.dots(mesh.web, { rot, off: origin, scale: 6e9 / D, gain: k * 0.35 }, { slab: 0.12, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.10, 0.19] });
@@ -183,12 +215,12 @@ function draw(now) {
     const pair = [['Earth', sky.EARTH_RADIUS, 0], ['Moon', sky.MOON_RADIUS, 1]].map(([n, r, kind]) => ({ n, kind, radius: r / D, centre: view.seen(bodies[n]) }));
     const sunward = view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth)));
     // Screen to galaxy to ground, column by column
-    const ground = [0, 1, 2].flatMap(c => sky.times(bodies.ground, view.rows[c]));
+    const ground = n => [0, 1, 2].flatMap(c => sky.times(bodies.ground[n], view.rows[c]));
     pair.sort((a, b) => a.centre[2] - b.centre[2]);
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground, gain: ball, time: drift });
+      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], gain: ball, time: drift });
     }
   }
   gl.finish(fade * (1 - dip));
@@ -553,13 +585,17 @@ function frame(t) {
   clock += dt;
   if (!held && !still.matches) drift += dt;   // stops where it is, so nothing jumps
   fade = Math.min(1, fade + dt / 1.6);
-  // If frames keep coming late, draw fewer pixels.
-  if (real < 0.2) { slow += real; if (++frames === 90) { if (slow / 90 > 0.024 && gl.quality > 0.5) gl.quality = Math.max(0.5, gl.quality * 0.82); slow = frames = 0; } }
+  // If frames keep coming late, draw fewer pixels. One slow moment is not enough.
+  if (real < 0.2) slow += real, frames++;
+  if (frames === 45) {
+    strain = slow / 45 > 0.0215 ? strain + 1 : 0;
+    if (strain === 2) { gl.quality = Math.max(0.5, gl.quality * 0.82); strain = 0; }
+    slow = frames = 0;
+  }
   const now = new Date();
   placeBodies(now);
   move(dt);
-  view = look({ s, yaw, pitch, aspect: innerWidth / innerHeight }, bodies.Earth);
-  view.lift = innerWidth <= 720 && innerHeight > innerWidth ? 0.24 : 0;
+  aim();
   draw(now);
   labels();
   panel();
@@ -577,7 +613,7 @@ function fail(error, words) {
 canvas.addEventListener('webglcontextlost', e => { e.preventDefault(); fail('WebGL context lost', 'The browser took the graphics away. Reload the page to start again.'); });
 
 setMotion();
-load().then(() => {
+load().then(rehearse).then(() => {
   document.body.className = '';
   lastTouch = performance.now();
   measure();

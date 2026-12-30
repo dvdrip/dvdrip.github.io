@@ -70,6 +70,16 @@ test('redshift distances match the standard ones', () => {
   near(sky.comoving(1100) > 0 ? sky.comoving(6) / 1e9 : 0, 27.5, 0.6, 'redshift 6');
 });
 
+test('the Moon keeps its face to Earth, the right way up and not mirrored', () => {
+  const away = sky.times(sky.ECL_TO_GAL, sky.moon(at('2026-12-30T12:00Z'))), m = sky.galToMoon(away);
+  const seen = v => sky.times(m, v), north = sky.ECL_TO_GAL.map(r => r[2]);
+  near(angle(seen(away), [-1, 0, 0]), 0, 0.001, 'near side');
+  near(angle(seen(north), [0, 0, 1]), 0, 5.4, 'north');
+  // With north up, someone on Earth sees lunar east on their right.
+  const right = [0, 1, 2].map(i => away[(i + 1) % 3] * north[(i + 2) % 3] - away[(i + 2) % 3] * north[(i + 1) % 3]);
+  near(angle(seen(right), [0, 1, 0]), 0, 0.001, 'east');
+});
+
 test('the data files hold what the map expects', async () => {
   const read = f => readFile(new URL(`../data/${f}`, import.meta.url));
   const named = JSON.parse(await read('named.json'));
@@ -80,6 +90,5 @@ test('the data files hold what the map expects', async () => {
   assert.equal((await read('quasars.bin')).length, 45000 * 8);
   const m31 = JSON.parse(await read('nearby.json')).find(g => g[0] === "MESSIER031");
   near(Math.hypot(m31[1], m31[2], m31[3]) / 1e6, 2.5, 0.1, 'Andromeda');
-  const earth = JSON.parse(await read('earth.json'));
-  assert.ok(earth.land.length > 100 && earth.towns.length > 1000);
+  for (const f of ['earth', 'earth-small', 'clouds', 'lights', 'moon']) assert.deepEqual([...(await read(`${f}.jpg`)).subarray(0, 3)], [0xff, 0xd8, 0xff], f);
 });

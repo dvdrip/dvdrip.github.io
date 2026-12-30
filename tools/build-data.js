@@ -4,7 +4,6 @@ import { writeFile, mkdir } from 'node:fs/promises';
 import { fromEquatorial, comoving } from '../js/sky.js';
 
 const TAP = 'https://heasarc.gsfc.nasa.gov/xamin/vo/tap/sync';
-const EARTH = 'https://raw.githubusercontent.com/nvkelso/natural-earth-vector/v5.1.2/geojson/';
 const out = new URL('../data/', import.meta.url);
 
 // HEASARC answers with a VOTable whose rows are packed as base64.
@@ -150,22 +149,6 @@ jobs.push((async () => {
   const points = rows.sort((a, b) => a.ra - b.ra || a.dec - b.dec).filter(() => (due += 1) >= n && ((due -= n), true))
     .map(q => ({ at: fromEquatorial(q.ra, q.dec, comoving(q.redshift)), a: (20 - q.rmag) / 6 * 255, b: q.redshift / 7 * 255 }));
   await save('quasars.bin', pack(points, 4.7e10));
-})());
-
-// Coastlines and towns.
-jobs.push((async () => {
-  const get = async f => { const r = await fetch(EARTH + f, { signal: AbortSignal.timeout(120000) }); if (!r.ok) throw new Error(`${r.status} ${f}`); return r.json(); };
-  const [land, ice, towns] = await Promise.all([get('ne_50m_land.geojson'), get('ne_50m_glaciated_areas.geojson'), get('ne_50m_populated_places_simple.geojson')]);
-  const rings = (geo, small) => geo.features.flatMap(f => (f.geometry.type === 'Polygon' ? [f.geometry.coordinates] : f.geometry.coordinates).flat())
-    .map(r => {
-      const pts = [];
-      for (const [x, y] of r) { const p = [Math.round(x * 10), Math.round(y * 10)], q = pts.at(-1); if (!q || q[0] !== p[0] || q[1] !== p[1]) pts.push(p); }
-      return pts;
-    }).filter(r => r.length > small).map(r => r.flat());
-  await save('earth.json', JSON.stringify({
-    land: rings(land, 4), ice: rings(ice, 6),
-    towns: towns.features.map(f => [Math.round(f.geometry.coordinates[0] * 10), Math.round(f.geometry.coordinates[1] * 10), Math.round(Math.log10(Math.max(1000, f.properties.pop_max)) * 10)]),
-  }));
 })());
 
 await Promise.all(jobs);

@@ -58,8 +58,8 @@ button:active { background: #1a1e27; }
   content: "";
   position: absolute;
   z-index: -1;
-  inset: -5rem -6rem -9rem -8rem;
-  background: radial-gradient(closest-side, #05070bd9 45%, #05070b00);
+  inset: -6rem -9rem -10rem -10rem;
+  background: radial-gradient(closest-side, #05070bd9 62%, #05070b00);
 }
 #name { font-size: 2.25rem; line-height: 1.15; }
 #size { margin-top: .25rem; color: var(--quiet); }
@@ -124,6 +124,7 @@ button:active { background: #1a1e27; }
   white-space: nowrap;
   text-shadow: var(--shade);
   pointer-events: auto;
+  will-change: transform;
 }
 #labels button.flip { padding: 0 1rem 0 .5rem; }
 #labels button::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; border-top: 1px solid currentColor; }
@@ -132,7 +133,7 @@ button:active { background: #1a1e27; }
 #labels .gone { opacity: 0; pointer-events: none; }
 #labels .gone:focus-visible { opacity: 1; }
 
-#here { position: fixed; left: 0; top: 0; color: var(--us); text-shadow: var(--shade); pointer-events: none; }
+#here { position: fixed; left: 0; top: 0; will-change: transform; color: var(--us); text-shadow: var(--shade); pointer-events: none; }
 #here i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border: 1.5px solid var(--us); border-radius: 50%; }
 /* The marker and the dot on the line are the only amber things: amber means you. */
 #here span { position: absolute; left: 0; bottom: 12px; width: max-content; max-width: 12rem; padding: 0 4px; border-radius: 4px; background: #05070bb8; line-height: 1.25; text-wrap: balance; }

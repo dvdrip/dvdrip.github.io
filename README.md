@@ -82,10 +82,16 @@ node tools/build-telescopes.js
 
 The telescope tables reach two years ahead, or as far as NASA's forecast goes, and the probe tables four. The current ones end in December 2028 for Webb, Roman and Euclid, in June 2028 for TESS, and in December 2030 for the probes. After that the map shows no position for them until this is run again.
 
-To rebuild the pictures of Earth and the Moon (Windows only), save the four NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg`, `clouds.jpg`, `night.jpg` and `moon.jpg`, then:
+To rebuild the pictures of Earth and the Moon (Windows only), save four of the NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg` (the 5400 x 2700 one, from the `earth.jpg` row), `clouds.jpg`, `night.jpg` and `moon.jpg`, then:
 
 ```
 powershell -ExecutionPolicy Bypass -File tools/build-earth.ps1 <folder>
+```
+
+The sharp pieces of ground in `data/ground` come from a bigger version of the same picture, also linked there (27 MB):
+
+```
+powershell -ExecutionPolicy Bypass -File tools/build-ground.ps1 <picture>
 ```
 
 ## How it is made
@@ -99,6 +105,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/camera.js` | The journey: distance, direction and what to look at |
 | `js/sky.js` | Planets, Moon, coordinates and distances |
 | `js/telescopes.js` | Where each space telescope and probe is |
+| `js/ground.js` | Fetches sharp pieces of the ground when you come close |
 | `js/finds.js` | The probes, black holes and giant stars |
 | `js/places.js` | The stops, the labels and their words |
 | `js/turtle.js` | You'll have to zoom out and see |
@@ -110,6 +117,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `tools/build-data.js` | Makes the star and galaxy files in `data/` |
 | `tools/build-telescopes.js` | Saves telescope orbits and tables in `data/` |
 | `tools/build-earth.ps1` | Makes the pictures of Earth and the Moon in `data/` |
+| `tools/build-ground.ps1` | Cuts the sharp pieces of ground in `data/ground` |
 
 ## Licence
 

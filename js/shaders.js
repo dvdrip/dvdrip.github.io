@@ -108,6 +108,9 @@ uniform vec3 uSun;
 uniform mat3 uGround;     // from the screen's axes to ones fixed to the body
 uniform float uGain, uTime;
 uniform sampler2D uMap, uClouds, uLights;
+uniform highp sampler2DArray uPieces;   // the ground up close
+uniform sampler2D uWhich;               // for each piece, where it is kept and how much of it shows
+uniform bool uClose;
 out vec4 o;
 ${NOISE}
 void main() {
@@ -157,6 +160,13 @@ void main() {
   }
   float sun = dot(n, uSun), face = max(dot(n, -d), 0.0);
   vec3 c = textureGrad(uMap, at, dx, dy).rgb;
+  if (uClose) {
+    vec2 cell = at * vec2(16.0, 8.0), which = min(floor(cell), vec2(15.0, 7.0));
+    vec2 kept = texelFetch(uWhich, ivec2(which), 0).rg;
+    // Far off or at a slant, a pixel covers several of the piece's. The whole picture is smoother there.
+    float step_ = max(length(dx * vec2(16384.0, 8192.0)), length(dy * vec2(16384.0, 8192.0))), show = kept.g * smoothstep(4.0, 1.8, step_);
+    if (show > 0.0) c = mix(c, textureLod(uPieces, vec3(((cell - which) * 1022.0 + 1.0) / 1024.0, floor(kept.r * 255.0 + 0.5)), 0.0).rgb, show);
+  }
   if (uBody == 1) {
     c *= 1.5 * (max(sun, 0.0) * 1.3 + 0.006);
   } else {

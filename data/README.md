@@ -1,6 +1,6 @@
 # Data
 
-These files are not covered by the MIT licence in the root of this repository. `tools/build-data.js` makes the `.bin` and `.json` files from the sources below, and `tools/build-earth.ps1` makes the pictures. `tools/build-telescopes.js` makes `telescopes.json`.
+These files are not covered by the MIT licence in the root of this repository. `tools/build-data.js` makes the `.bin` and `.json` files from the sources below, and `tools/build-earth.ps1` and `tools/build-ground.ps1` make the pictures. `tools/build-telescopes.js` makes `telescopes.json`.
 
 | File | Source | Terms | Changes |
 |---|---|---|---|
@@ -9,6 +9,7 @@ These files are not covered by the MIT licence in the root of this repository. `
 | `nearby.json` | Updated Nearby Galaxy Catalog, Karachentsev and others 2013, through HEASARC | As above | Turned into 3D positions |
 | `quasars.bin` | Million Quasars catalogue, Flesch, through HEASARC | As above | An even sample of 45,000, turned into 3D positions |
 | `earth.jpg`, `earth-small.jpg` | [Blue Marble, July 2004](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/july/world.topo.bathy.200407.3x5400x2700.jpg). Credit: NASA Earth Observatory, Reto Stöckli | [NASA's image guidelines](https://www.nasa.gov/nasa-brand-center/images-and-media/): free to use, credit NASA | Shrunk to 4096 x 2048 and 2048 x 1024. NASA had already added shading for hills and, from depth charts, the seabed |
+| `ground/` | [Blue Marble, July 2004](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/bmng/bmng-topography-bathymetry/july/world.topo.bathy.200407.3x21600x10800.jpg), the bigger version. Credit: NASA Earth Observatory, Reto Stöckli | As above | Shrunk to about 16,384 x 8,192 and cut into 16 by 8 pieces, named by row and column from the north-west |
 | `clouds.jpg` | [Blue Marble clouds](https://web.archive.org/web/20250109030918id_/https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg). Credit: NASA Goddard Space Flight Center, image by Reto Stöckli, enhancements by Robert Simmon | As above | Made grey |
 | `lights.jpg` | [Black Marble 2012](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144875/BlackMarble_2012_01deg.jpg). Credit: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC | As above | Kept only the lights, shrunk to 2048 x 1024 |
 | `moon.jpg` | [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit), `lroc_color_2k.jpg`. Credit: NASA's Scientific Visualization Studio | As above | Shrunk to 1024 x 512 |

@@ -2,6 +2,7 @@ import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
 import { look, over, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, CLOSEST, TURTLE, EDGE } from './camera.js';
+import { wanted, shelf, SIDE, ACROSS, DOWN } from './ground.js';
 import { pace } from './pace.js';
 import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
 import { PROBES } from './finds.js';
@@ -27,7 +28,7 @@ let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
 let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, running = true;
 let scopes, asked = false, following = null, path = null, told = 0, traced = 0;
-let found = null, sharper = null, speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
+let found = null, pieces = null, looked = 0, speed = 0, swing = [0, 0], fling = [0, 0], moved = 0;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
@@ -78,17 +79,35 @@ async function load() {
 async function pictures(get) {
   const plain = (...rgb) => gl.picture(new ImageData(new Uint8ClampedArray([...rgb, 255]), 1, 1));
   maps = { Earth: [plain(22, 48, 92), gl.none, gl.none], Moon: [plain(120, 116, 112)] };
-  const room = gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) >= 4096, small = Math.min(screen.width, screen.height) < 600 || !room;
+  const small = Math.min(screen.width, screen.height) < 600 || gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) < 4096;
   await Promise.all([['Earth', 0, small ? 'earth-small.jpg' : 'earth.jpg'], ['Earth', 1, 'clouds.jpg', true], ['Earth', 2, 'lights.jpg', true], ['Moon', 0, 'moon.jpg']].map(async ([body, i, file, grey]) => {
     try { maps[body][i] = gl.picture(await createImageBitmap(await get(file, 'blob'), { colorSpaceConversion: 'none' }), grey); }
     catch (e) { console.warn('Left out a picture', e); }
   }));
-  const fetchBig = async () => {   // small screens fetch the big one only when they come close
-    sharper = null;
-    try { const old = maps.Earth[0]; maps.Earth[0] = gl.picture(await createImageBitmap(await get('earth.jpg', 'blob'), { colorSpaceConversion: 'none' })); gl.gl.deleteTexture(old); }
-    catch (e) { console.warn('Kept the small picture for now', e); setTimeout(() => { sharper = fetchBig; }, 20000); }
-  };
-  if (small && room) sharper = fetchBig;
+}
+// Close to the ground, fetch sharp pieces of it. Without them the whole picture still shows, only softer.
+function sharpen(dt) {
+  // How many of a piece's pixels one on the screen covers. Any more than this and none of the detail would show.
+  const covers = (view.D / sky.EARTH_RADIUS - 1) / gl.px * SIDE * ACROSS / (2 * Math.PI);
+  if (view.near > 0 && covers < 3.5 && !navigator.connection?.saveData) {
+    if (!pieces) {
+      const slots = Math.min(screen.width, screen.height) < 600 ? 14 : 24;   // 4 MB of graphics memory each
+      gl.shelve(slots, SIDE, ACROSS, DOWN);
+      pieces = shelf(slots, async key => {
+        const r = await fetch(`data/ground/${Math.floor(key / ACROSS)}-${key % ACROSS}.jpg`, { signal: AbortSignal.timeout?.(60000) });
+        if (!r.ok) throw new Error(r.status);
+        return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
+      }, (slot, image) => gl.putPiece(slot, image));
+    }
+    if (clock - looked > 0.2) {
+      looked = clock;
+      const across = [0, 1, 2].map(c => sky.times(bodies.ground.Earth, view.rows[c]));   // the screen's axes, seen from the ground
+      pieces.want(wanted({ centre: view.seen(bodies.Earth), radius: sky.EARTH_RADIUS / view.D, sun: view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth))),
+        toGround: n => [0, 1, 2].map(k => across[0][k] * n[0] + across[1][k] * n[1] + across[2][k] * n[2]),
+        wide: innerWidth / innerHeight / view.f, high: 1 / view.f, lift: view.lift }), clock);
+    }
+  }
+  if (pieces?.step(dt, clock)) gl.listPieces(pieces.held);
 }
 // Graphics drivers do a lot of work the first time each thing is drawn, so draw every stop once
 // while the loading screen is still up. Otherwise each would freeze the first journey for a moment.
@@ -236,7 +255,7 @@ function draw(now) {
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], gain: ball, time: drift });
+      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, time: drift });
     }
   }
   const globe = [...view.seen(bodies.Earth), sky.EARTH_RADIUS / D];
@@ -465,7 +484,6 @@ function panel() {
     if (chosen?.scope && path && clock - traced > (chosen.low ? 8 : 600)) trace(chosen);
   }
   if (s > 4.8) refresh();
-  if (view.near > 0) sharper?.();
   const i = Math.round(s);
   if (i !== stopShown) {
     stopShown = i;
@@ -750,6 +768,7 @@ function frame(t) {
   placeBodies(now);
   move(dt);
   aim();
+  sharpen(dt);
   draw(now);
   labels();
   panel();

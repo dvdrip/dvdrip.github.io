@@ -10,15 +10,15 @@ export const PROBES = [
 
 // How heavy they are is worked out from how things move or shine around them. Expect these numbers to change.
 export const HOLES = [
-  { id: 'phoenix', name: 'Phoenix A', show: [0.1, 0.55], at: fromEquatorial(356.183, -42.720, comoving(0.596)), size: 'Perhaps 100 billion times as heavy as the Sun', brief: 'Perhaps 100 billion Suns',
+  { id: 'phoenix', name: 'Phoenix A', show: [0.1, 0.55], at: fromEquatorial(356.183, -42.720, comoving(0.596)), size: 'Perhaps 100 billion times as heavy as the Sun', brief: 'Perhaps 100 billion Suns heavy',
     text: 'It could be the heaviest known, but nobody has weighed it. The number comes from a model of how its galaxy cluster grew. About 7 billion light-years away today.' },
-  { id: 'ton618', name: 'TON 618', show: [0, 0.5], at: fromEquatorial(187.104, 31.477, comoving(2.219)), size: 'About 40 billion times as heavy as the Sun', brief: 'About 40 billion Suns',
+  { id: 'ton618', name: 'TON 618', show: [0, 0.5], at: fromEquatorial(187.104, 31.477, comoving(2.219)), size: 'About 40 billion times as heavy as the Sun', brief: 'About 40 billion Suns heavy',
     text: 'A quasar, blazing with the light of gas falling in. An older estimate said 66 billion. About 18 billion light-years away today.' },
-  { id: 'horseshoe', name: 'Cosmic Horseshoe', show: [0.15, 0.6], at: fromEquatorial(177.138, 19.501, comoving(0.44)), size: 'About 36 billion times as heavy as the Sun', brief: 'About 36 billion Suns',
+  { id: 'horseshoe', name: 'Cosmic Horseshoe', show: [0.15, 0.6], at: fromEquatorial(177.138, 19.501, comoving(0.44)), size: 'About 36 billion times as heavy as the Sun', brief: 'About 36 billion Suns heavy',
     text: 'Found in 2025. Its galaxy bends the light of another one behind it into a horseshoe, and that helped to weigh it. Nearly 6 billion light-years away today.' },
-  { id: 'holm15a', name: 'Holmberg 15A', show: [0.62, 1.1], at: fromEquatorial(10.460, -9.303, comoving(0.0557)), size: 'About 22 billion times as heavy as the Sun', brief: 'About 22 billion Suns',
+  { id: 'holm15a', name: 'Holmberg 15A', show: [0.62, 1.1], at: fromEquatorial(10.460, -9.303, comoving(0.0557)), size: 'About 22 billion times as heavy as the Sun', brief: 'About 22 billion Suns heavy',
     text: 'Weighed by how fast the stars around it move. An earlier try said 40 billion. About 800 million light-years away.' },
-  { id: 'm87', name: 'M87*', quiet: true, show: [1.2, 1.3], at: fromEquatorial(187.706, 12.391, 54e6), size: 'About 6.5 billion times as heavy as the Sun', brief: 'About 6.5 billion Suns',
+  { id: 'm87', name: 'M87*', quiet: true, show: [1.2, 1.3], at: fromEquatorial(187.706, 12.391, 54e6), size: 'About 6.5 billion times as heavy as the Sun', brief: 'About 6.5 billion Suns heavy',
     text: 'The first black hole ever photographed, in 2019. It sits in the Virgo Cluster, 54 million light-years away.' },
 ];
 

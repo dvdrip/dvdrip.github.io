@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPTHS, LAST, depth, look, frame, glide, nearer } from '../js/camera.js';
+import { DEPTHS, LAST, depth, look, frame, glide, nearer, stand } from '../js/camera.js';
 import { STOPS, LANDMARKS, scaleBar } from '../js/places.js';
 import { web } from '../js/shapes.js';
 import * as sky from '../js/sky.js';
@@ -91,4 +91,21 @@ test('things to find have a place in the right part of the sky and a short descr
     assert.ok(Math.hypot(...at.map((v, i) => v / r - want[i])) < 0.004, id);
   }
   assert.equal(nearer(1e13), 0);
+});
+test('everything fixed can be seen together with us, clear of the words, on wide and narrow screens', () => {
+  const box = (left, top, right, bottom) => ({ left, top, right, bottom });
+  const screens = [
+    { w: 1280, h: 800, lift: 0, keepOff: [box(24, 480, 420, 716), box(1080, 246, 1256, 556), box(24, 736, 703, 780), box(24, 24, 346, 74)] },
+    { w: 375, h: 667, lift: 0.24, keepOff: [box(16, 316, 319, 539), box(327, 113, 371, 421), box(16, 555, 359, 651), box(16, 16, 318, 69)] },
+    { w: 667, h: 375, lift: 0, keepOff: [box(16, 130, 283, 305), box(620, 33, 663, 341), box(16, 315, 440, 359), box(16, 16, 212, 45)] },
+  ];
+  for (const l of LANDMARKS.filter(l => l.kind && l.at)) for (const screen of screens) {
+    const { w, h, lift, keepOff } = screen, got = stand({ ...screen, at: l.at, far: Math.hypot(...l.at), label: l.name.length * 8 + 30, earth });
+    const v = look({ ...got, aspect: w / h }, earth), k = v.f * h / 2;
+    for (const p of [l.at, [0, 0, 0]]) {
+      const [x, y, z] = v.seen(p), at = [w / 2 - x * k / z, h / 2 * (1 - lift) + y * k / z];
+      assert.ok(z < 0 && at[0] > 8 && at[0] < w - 8 && at[1] > 20 && at[1] < h - 20, `${l.id} at ${w}: off screen`);
+      assert.ok(!keepOff.some(r => at[0] > r.left && at[0] < r.right && at[1] > r.top && at[1] < r.bottom), `${l.id} at ${w}: under the words`);
+    }
+  }
 });

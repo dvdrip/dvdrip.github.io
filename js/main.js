@@ -1,7 +1,7 @@
 import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
-import { look, sunny, nearer, glide, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
+import { look, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
 import { pace } from './pace.js';
 import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
 import { PROBES } from './finds.js';
@@ -397,7 +397,8 @@ function find(l) {
   let goal = LAST;
   if (!l.low) {
     mark(l); measure();   // the panel's new size decides how much room there is
-    l.stand = stand(at, Math.hypot(...at.map((v, i) => v - (l.scope ? bodies.Earth[i] : 0))), l.name.length * 8 + 30);
+    l.stand = stand({ at, far: Math.hypot(...at.map((v, i) => v - (l.scope ? bodies.Earth[i] : 0))), label: l.name.length * 8 + 30,
+      w: innerWidth, h: innerHeight, lift: view.lift, keepOff, earth: bodies.Earth });
     goal = l.stand.s;
   }
   if (!l.scope) l.keep = [goal - 0.7, goal + 0.7];
@@ -406,25 +407,6 @@ function find(l) {
   if (trip) trip.pick = l;
   following = l;
   trace(l);
-}
-// Try standing all round, and pick the view that shows both it and us, clear of the words on the screen.
-function stand(at, far, label) {
-  const w = innerWidth, h = innerHeight, apart = Math.min(w, h) * 0.32;
-  const covered = (x0, x1, y) => x0 < 8 || x1 > w - 8 || y < 24 || y > h - 24 || keepOff.some(r => x0 < r.right + 6 && x1 > r.left - 6 && y - 24 < r.bottom && y + 40 > r.top);
-  let best = { cost: Infinity };
-  for (const back of [3.6, 5, 7]) {
-    if (best.cost < 200) break;   // good enough from here
-    const s = nearer(far * back);
-    for (let yaw = -Math.PI; yaw < Math.PI; yaw += 0.2) for (const pitch of [0.2, 0.4, 0.7, 1, 1.25, -0.3, -0.7, -1.1]) {
-      const v = look({ s, yaw, pitch, aspect: w / h }, bodies.Earth), k = v.f * h / 2;
-      const [[x, y, deep], [hx, hy, hz]] = [at, v.log < -2 ? bodies.Earth : [0, 0, 0]].map(p => { const q = v.seen(p); return [w / 2 + q[0] * k / -q[2], h / 2 * (1 - view.lift) - q[1] * k / -q[2], q[2]]; });
-      if (deep > -0.1 || hz > -0.1) continue;
-      const cost = (covered(x - 12, x + label, y) && covered(x - label, x + 12, y) ? 2000 : 0) + (covered(hx - 12, hx + 12, hy) ? 1000 : 0)
-        + Math.abs(Math.hypot(x - hx, y - hy) - apart) + Math.abs(pitch - 0.3) * 60 + (back - 3.6) * 30;
-      if (cost < best.cost) best = { cost, s, yaw, pitch };
-    }
-  }
-  return best;
 }
 // Keep a low telescope in front of the Earth. For the rest, turn to the place picked above.
 function follow(l, dt) {
@@ -436,7 +418,7 @@ function follow(l, dt) {
   }
   const gap = Math.atan2(Math.sin(turnTo - yaw), Math.cos(turnTo - yaw)), k = still.matches ? 1 : (1 - Math.exp(-dt * 1.8)) * (1 - smooth(0.6, 1.4, Math.abs(s - (trip?.to ?? target))));
   yaw += gap * k; pitch += (tilt - pitch) * k;
-  if ((held || still.matches) && !trip && Math.abs(gap) < 0.02) following = null;   // found it, now hold still
+  if ((held || still.matches) && !trip && Math.abs(gap) < 0.02 && Math.abs(tilt - pitch) < 0.02) following = null;   // found it, now hold still
 }
 // For a few minutes after an update, a browser can pair this script with its saved copy of the older page, which has no list.
 const finder = !$('finder') ? [] : [['scope', 'Space telescopes'], ['probe', 'Space probes'], ['hole', 'Biggest black holes, and ours'], ['star', 'Biggest stars']].flatMap(([kind, title]) => {

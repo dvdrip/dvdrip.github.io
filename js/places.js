@@ -66,7 +66,7 @@ export const LANDMARKS = [
   { id: 'wlm', name: 'WLM', show: [1.85, 2.35], near: 'WLM', size: '3.2 million light-years away',
     text: 'A lonely dwarf galaxy at the edge of the group.' },
 
-  { id: 'centre', name: 'Sagittarius A*', kind: 'hole', show: [2.68, 3.6], at: [TO_CENTRE, 0, 0], size: 'About 4 million times as heavy as the Sun', brief: 'About 4 million Suns',
+  { id: 'centre', name: 'Sagittarius A*', kind: 'hole', show: [2.68, 3.6], at: [TO_CENTRE, 0, 0], size: 'About 4 million times as heavy as the Sun', brief: 'About 4 million Suns heavy',
     text: 'The black hole at the centre of our own galaxy, about 27,000 light-years away. A small one, next to the record holders.' },
   { id: 'spur', name: 'Orion Spur', show: [3.12, 3.65], at: fromSun(inGalaxy(24200, 0.33)), size: 'Our neighbourhood',
     text: 'The short piece of spiral arm the Sun is in, between two of the big ones.' },

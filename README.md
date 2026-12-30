@@ -80,7 +80,7 @@ To save newer telescope orbits and tables:
 node tools/build-telescopes.js
 ```
 
-The tables reach two years ahead, or as far as NASA's forecast goes. The current ones end in December 2028 for Webb, Roman and Euclid, and in June 2028 for TESS. After that the map shows no position for them until this is run again.
+The telescope tables reach two years ahead, or as far as NASA's forecast goes, and the probe tables four. The current ones end in December 2028 for Webb, Roman and Euclid, in June 2028 for TESS, and in December 2030 for the probes. After that the map shows no position for them until this is run again.
 
 To rebuild the pictures of Earth and the Moon (Windows only), save the four NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg`, `clouds.jpg`, `night.jpg` and `moon.jpg`, then:
 

@@ -21,6 +21,9 @@ The black holes and giant stars in `js/finds.js` are typed in by hand from publi
 | Phoenix A, TON 618 | [List of most massive black holes](https://en.wikipedia.org/wiki/List_of_most_massive_black_holes). Phoenix A comes from a model, not a measurement |
 | Cosmic Horseshoe | [Melo-Carneiro and others, 2025](https://arxiv.org/abs/2502.13788) |
 | Holmberg 15A | [Liepold, Ma and Walsh, 2025](https://arxiv.org/abs/2501.01493) |
+| M87* | [Event Horizon Telescope, 2019](https://arxiv.org/abs/1906.11243). Newer work gives slightly less |
+| Sagittarius A* | [GRAVITY Collaboration, 2021](https://arxiv.org/abs/2112.07478). Its entry is in `js/places.js` |
+| Betelgeuse | [Joyce and others, 2020](https://arxiv.org/abs/2006.09837) for its width. The map places it by its Hipparcos distance |
 | Stephenson 2 DFK 1, VY Canis Majoris | [List of largest stars](https://en.wikipedia.org/wiki/List_of_largest_stars) |
 | WOH G64 | The same list, and [the 2014 change](https://arxiv.org/abs/2411.19329) |
 | Mu Cephei | [Mu Cephei](https://en.wikipedia.org/wiki/Mu_Cephei) |

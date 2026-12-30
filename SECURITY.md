@@ -6,4 +6,4 @@ Use [Report a vulnerability](https://github.com/dvdrip/dvdrip.github.io/security
 
 This is a one-person project, so there is no guaranteed response time. Fixes go live from `master`. There are no older versions to update.
 
-The site has no accounts, no server and no outside requests. It saves one value in your own browser: whether you have opened the box before.
+The site has no accounts, no server of its own and no outside requests, and it saves nothing in your browser.

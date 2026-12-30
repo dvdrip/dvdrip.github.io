@@ -1,38 +1,48 @@
-# Puzzle Box
+# Universe Map
 
-There is a box on the table. It has four locks and it knocks.
+A quiet map of the universe, from everything we can see down to where you are.
 
 **[dvdrip.github.io](https://dvdrip.github.io/)**
 
-A small horror puzzle that runs in the browser. Turn the box, solve a lock on each side, then open the lid. It takes about five minutes. It has flickering light and one sudden scare at the end.
+Scroll to drift from the edge of the observable universe to Earth, through our supercluster, the Local Group, the Milky Way, the nearest stars and the Solar System. Press "Take me home" and it does the travelling. Leave it alone for a minute and it wanders by itself.
 
 ## Controls
 
 | | |
 |---|---|
-| Turn the box | Drag, the arrow buttons, or the left and right arrow keys |
-| Look at the lid | "Look at the lid", or the up and down arrow keys |
-| Use a part | Click or tap it, or Tab to it and press Enter |
-| Open the lid | Press and hold the seal, or Tab to it and hold Enter |
-| Turn the sound on or off | "Mute" at the top right |
+| Travel | Scroll, pinch, or the plus and minus keys |
+| Look around | Drag, or the arrow keys |
+| Go to a stop | Click its name on the right, or press Page Up and Page Down |
+| Read about something | Click its name on the map |
+| Stop the slow turning | "Hold still" |
 
-If your system asks for reduced motion, the light holds steady and the scare is removed.
+If your system asks for reduced motion, the map stays still and moves between stops with a short fade.
 
-<details>
-<summary>How to solve it</summary>
+## What is real
 
-- **Rings:** line up the outer ring first, then work inward. Each ring only moves the next one in.
-- **Teeth:** pulling a tooth flips it and the ones beside it. No tooth ever needs pulling twice, and the order doesn't matter.
-- **Knocks:** press the middle to hear them again. A wrong knock only restarts the current round.
-- **Tiles:** a normal sliding puzzle. The gap ends up at the bottom right.
+| Data | From |
+|---|---|
+| 10,699 stars | Hipparcos catalogue (ESA 1997) |
+| About 42,000 galaxies | 2MASS Redshift Survey (Huchra and others 2012) |
+| 868 close galaxies | Updated Nearby Galaxy Catalog (Karachentsev and others 2013) |
+| 45,000 quasars, an even sample | Million Quasars catalogue (Flesch) |
+| Planet positions, right now | [JPL's approximate elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html), good until 2050 |
+| Coasts, ice and towns | [Natural Earth](https://www.naturalearthdata.com/) |
 
-</details>
+The catalogues come from NASA's [HEASARC archive](https://heasarc.gsfc.nasa.gov/), which offers its data freely and asks for credit. Natural Earth is public domain. This project has made use of data provided by the High Energy Astrophysics Science Archive Research Center (HEASARC), which is a service of the Astrophysics Science Division at NASA/GSFC.
+
+## What is filled in
+
+- The Milky Way from outside, which nobody can photograph. Its bar and arms roughly follow published surveys.
+- Andromeda and Triangulum, which reuse that drawing at their real size and tilt.
+- The faint blue web of far galaxies, the colours at the edge, the clouds on Earth and the markings on the Moon.
+- Galaxies in clusters are pulled together, because their own movement blurs their distances.
 
 ## Run it locally
 
 There is nothing to install or build. You need [Node.js](https://nodejs.org) 20 or newer for the local server and the tests.
 
-Start the server, leave it running and open http://localhost:8123:
+Start the server, leave it running and open http://localhost:8147:
 
 ```
 node tests/serve.js
@@ -46,19 +56,25 @@ npm test
 
 Opening `index.html` straight from disk doesn't work, because browsers block script modules there.
 
+To download the catalogues again and rebuild `data/`:
+
+```
+node tools/build-data.js
+```
+
 ## How it is made
 
-Plain HTML, CSS and JavaScript with no libraries, images or audio files. The box is drawn with WebGL 2, and the sounds are made with Web Audio.
+Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2, and the sound is made with Web Audio.
 
 | File | What it does |
 |---|---|
-| `js/puzzles.js` | Rules of the four locks, covered by the tests |
-| `js/main.js` | Input, camera, captions and the ending |
-| `js/scene.js` | The parts of the box and how they move |
-| `js/shaders.js` | Wood, brass, bone, flesh and light |
-| `js/renderer.js` | WebGL setup and drawing |
-| `js/geometry.js` | Shapes and matrix math |
-| `js/scratches.js` | The words cut into the table |
-| `js/sound.js` | All the sounds |
+| `js/main.js` | Loading, input, labels and the drawing order |
+| `js/camera.js` | The journey: distance, direction and what to look at |
+| `js/sky.js` | Planets, Moon, coordinates and distances |
+| `js/places.js` | The stops, the labels and their words |
+| `js/shapes.js` | The Milky Way, the far web and Earth's surface map |
+| `js/shaders.js`, `js/renderer.js` | WebGL |
+| `js/sound.js` | The sound |
+| `tools/build-data.js` | Makes the files in `data/` from the catalogues |
 
-GitHub Pages serves the site from the root of `master`, so merging there publishes it.
+GitHub Pages serves the site from the root of `master`, so merging there publishes it. An older site, a puzzle box, is in the history at `4c5ef2b`.

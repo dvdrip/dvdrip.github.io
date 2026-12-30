@@ -2,54 +2,75 @@
 <html lang="en">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>Do not open it</title>
-  <meta name="description" content="A puzzle box on a table. Four locks, and something behind them.">
-  <meta name="theme-color" content="#000000">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>You are here: a map of the universe</title>
+  <meta name="description" content="A quiet map of the universe, from everything we can see down to Earth. Scroll to travel.">
+  <meta name="theme-color" content="#05070b">
   <meta name="referrer" content="no-referrer">
-  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; base-uri 'none'; form-action 'none'">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="stylesheet" href="style.css">
   <script type="module" src="js/main.js"></script>
 </head>
-<body class="waiting">
+<body class="loading">
   <main>
-    <h1 class="unseen">Do not open it</h1>
     <canvas id="view" aria-hidden="true"></canvas>
-    <div id="parts" role="group" aria-label="Parts of the box"></div>
+    <div id="here" aria-hidden="true" hidden><i></i><span>You are here</span></div>
 
-    <section id="intro" aria-label="Before you start">
-      <p>There is a box on the table. It has four locks and it knocks.</p>
-      <div class="choices">
-        <button id="begin" type="button">Pick it up</button>
-        <button id="begin-quiet" type="button">Pick it up without sound</button>
-      </div>
-      <p class="small">Flickering light, a staring eye, and one sudden scare at the end.</p>
+    <header id="title">
+      <h1>A map of the universe</h1>
+      <p>Scroll or pinch to travel. Drag to look around.</p>
+    </header>
+
+    <nav id="rail" aria-label="Places on the way home"><ol id="stops"></ol></nav>
+
+    <section id="place" aria-label="Where you are">
+      <h2 id="name">Observable universe</h2>
+      <p id="size"></p>
+      <p id="text">Loading the map…</p>
+      <div id="scale" aria-hidden="true"><i id="bar"></i><span id="distance"></span></div>
     </section>
 
-    <div id="hud" hidden>
-      <p id="caption" aria-live="polite"></p>
-      <p id="heard" class="unseen" aria-live="polite"></p>
-      <nav aria-label="Turn the box">
-        <button id="left" type="button" aria-label="Turn left"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 4 7 12l8 8"/></svg></button>
-        <button id="lid" type="button">Look at the lid</button>
-        <button id="right" type="button" aria-label="Turn right"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 4 8 8-8 8"/></svg></button>
-      </nav>
+    <div id="labels" role="group" aria-label="Things to look at here"></div>
+
+    <div id="tools">
+      <button id="home" type="button">Take me home</button>
+      <button id="hold" type="button">Hold still</button>
+      <button id="sound" type="button">Sound on</button>
+      <button id="more" type="button">About this map</button>
     </div>
-    <button id="sound" type="button" hidden>Mute</button>
-    <p id="story" class="unseen" aria-live="polite" tabindex="-1"></p>
+    <p id="say" class="unseen" aria-live="polite"></p>
 
-    <section id="end" hidden aria-label="The end">
-      <p id="end-1">The box is empty.</p>
-      <p id="end-2">It was full when you sat down.</p>
-      <button id="again" type="button" aria-describedby="end-1 end-2">Put it back</button>
-    </section>
+    <dialog id="about" aria-labelledby="about-title">
+      <h2 id="about-title" tabindex="-1" autofocus>About this map</h2>
+      <h3>What is real</h3>
+      <ul>
+        <li>About 10,000 stars, from the Hipparcos satellite</li>
+        <li>About 42,000 galaxies, from the 2MASS Redshift Survey, and some 800 close ones with measured distances</li>
+        <li>45,000 quasars, picked evenly from the Million Quasars catalogue</li>
+        <li>The Sun, Moon and planets, where they are right now</li>
+        <li>Earth’s coasts, ice and towns, and which side is in daylight</li>
+      </ul>
+      <h3>What is filled in</h3>
+      <ul>
+        <li>The Milky Way from outside. Nobody can photograph it, so it follows what surveys say about its bar and arms.</li>
+        <li>Andromeda and Triangulum use the same drawing, turned and sized to match the real ones.</li>
+        <li>The faint blue web between the quasars. It shows the kind of pattern galaxies form, not particular galaxies.</li>
+        <li>The colours at the edge of the universe, Earth’s clouds and the Moon’s markings.</li>
+        <li>Galaxies in clusters are pulled together, because their own movement blurs their distances. Laniakea’s border is approximate too.</li>
+      </ul>
+      <h3>Keys</h3>
+      <p>Plus and minus travel, the arrow keys look around, and Page Up and Page Down go from stop to stop.</p>
+      <h3>Thanks to</h3>
+      <p>NASA’s HEASARC archive for the catalogues (Hipparcos, ESA 1997; 2MRS, Huchra and others 2012; Updated Nearby Galaxy Catalog, Karachentsev and others 2013; Million Quasars, Flesch), JPL for the planets, and Natural Earth for the coasts.</p>
+      <button id="close" type="button">Back to the map</button>
+    </dialog>
 
-    <section id="broken" hidden>
-      <p>The box needs WebGL 2, and this browser has it turned off or doesn't support it.</p>
-      <p class="small">Try a current version of Chrome, Edge, Firefox or Safari.</p>
+    <section id="broken" hidden role="alert">
+      <h2>The map can’t open</h2>
+      <p id="why">It needs WebGL 2, and this browser has it turned off or doesn’t support it. Try a current version of Chrome, Edge, Firefox or Safari.</p>
     </section>
-    <noscript><p class="noscript">The box needs JavaScript to open. That may be for the best.</p></noscript>
+    <noscript><p class="noscript">This map needs JavaScript. Until then: you are on Earth, in the Milky Way, in the universe.</p></noscript>
   </main>
 </body>
 </html>

@@ -1,0 +1,77 @@
+// The camera always looks at us. Where it is comes down to three numbers: how far along the
+// journey it is (0 is the whole universe, 6 is Earth) and two angles.
+import { AU, TO_CENTRE, ECL_TO_GAL, transpose } from './sky.js';
+
+export const FOV = 45 * Math.PI / 180;
+// Distance from the camera at each stop, as a power of ten in light-years.
+export const DEPTHS = [11.12, 8.97, 6.72, 5.14, 1.55, -2.88, -8.58];
+export const LAST = DEPTHS.length - 1;
+
+export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
+export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const mix = (a, b, t) => a + (b - a) * t;
+
+// A smooth curve through the stops that never turns back on itself (Fritsch-Carlson).
+const steps = DEPTHS.slice(1).map((v, i) => v - DEPTHS[i]);
+const slopes = DEPTHS.map((_, i) => i === 0 ? steps[0] : i === LAST ? steps[LAST - 1] * 0.6 : 2 * steps[i - 1] * steps[i] / (steps[i - 1] + steps[i]));
+export function depth(s) {
+  s = clamp(s, 0, LAST);
+  const i = Math.min(LAST - 1, Math.floor(s)), t = s - i, u = 1 - t;
+  return (1 + 2 * t) * u * u * DEPTHS[i] + t * u * u * slopes[i] + t * t * (3 - 2 * t) * DEPTHS[i + 1] - t * t * u * slopes[i + 1];
+}
+
+// The point looked at, in light-years from the Sun. Far out it leans towards whatever fills the
+// view; close in it settles on the Sun, then on Earth. Each lean shrinks faster than the view
+// does, so we never slide out of the picture on the way in.
+const leaning = (log, size) => { const r = 10 ** (2 * log) / size ** 2; return r / (r + 1); };
+export function focus(log, earth, aspect = 2) {
+  const room = Math.min(1, aspect);   // narrow screens have less room to lean
+  const lean = leaning(log, TO_CENTRE) * 0.78 * TO_CENTRE * room;
+  const between = leaning(log, 1.4e6) * 0.42 * room;
+  const home = 1 - leaning(log, 3 * AU);
+  return [
+    lean + ANDROMEDA[0] * between + earth[0] * home,
+    ANDROMEDA[1] * between + earth[1] * home,
+    ANDROMEDA[2] * between + earth[2] * home,
+  ];
+}
+const ANDROMEDA = [-1.207e6, 1.927e6, -0.931e6];
+
+const quat = m => {   // from three rows whose columns are the axes; the matrix never needs a half turn here
+  const w = Math.sqrt(Math.max(0, 1 + m[0][0] + m[1][1] + m[2][2])) / 2;
+  return [w, (m[2][1] - m[1][2]) / (4 * w), (m[0][2] - m[2][0]) / (4 * w), (m[1][0] - m[0][1]) / (4 * w)];
+};
+const ECLIPTIC = quat(ECL_TO_GAL);
+const unquat = ([w, x, y, z]) => [
+  [1 - 2 * (y * y + z * z), 2 * (x * y - w * z), 2 * (x * z + w * y)],
+  [2 * (x * y + w * z), 1 - 2 * (x * x + z * z), 2 * (y * z - w * x)],
+  [2 * (x * z - w * y), 2 * (y * z + w * x), 1 - 2 * (x * x + y * y)],
+];
+// "Up" is galactic north among the stars and turns to the north of Earth's orbit on the way in.
+export function frame(log) {
+  const t = 1 - smooth(-2.6, 0.6, log), q = ECLIPTIC, sign = q[0] < 0 ? -1 : 1;
+  const half = Math.acos(clamp(q[0] * sign)), k = half < 1e-6 ? 0 : Math.sin(half * t) / Math.sin(half);
+  return unquat([Math.cos(half * t), q[1] * sign * k, q[2] * sign * k, q[3] * sign * k]);
+}
+
+export function look({ s, yaw, pitch, aspect }, earth) {
+  const log = depth(s) + Math.log10(clamp(1 / aspect, 1, 2.4)), D = 10 ** log, F = frame(log);
+  const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
+  const col = (a, b, c) => F.map(r => r[0] * a + r[1] * b + r[2] * c);
+  const back = col(cp * cy, cp * sy, sp), up = col(-sp * cy, -sp * sy, cp), right = col(-sy, cy, 0);
+  const at = focus(log, earth, aspect), eye = at.map((v, i) => v + back[i] * D);
+  const rows = [right, up, back];
+  return {
+    log, D, F, at, eye, rows, f: 1 / Math.tan(FOV / 2),
+    rot: [0, 1, 2].flatMap(c => rows.map(r => r[c])),   // column by column, for WebGL
+    // Where something is on the way from the eye, in camera distances. Subtracting the focus first keeps small things exact.
+    seen: p => { const d = p.map((v, i) => (v - at[i]) / D - back[i]); return rows.map(r => r[0] * d[0] + r[1] * d[1] + r[2] * d[2]); },
+    turn: v => rows.map(r => r[0] * v[0] + r[1] * v[1] + r[2] * v[2]),
+  };
+}
+
+// The angle to stand at so the Sun lights most of the side facing us.
+export function sunny(earthInAU) {
+  return Math.atan2(-earthInAU[1], -earthInAU[0]) + 0.95;
+}
+export { AU, transpose };

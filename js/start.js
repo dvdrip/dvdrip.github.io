@@ -8,10 +8,10 @@ function stuck() {
   document.body.className = 'failed';
   document.getElementById('broken').hidden = false;
 }
-addEventListener('error', stuck);
+addEventListener('error', e => { if (e.filename?.startsWith(location.origin)) stuck(); });   // not a browser extension's
 setTimeout(() => { if (loading()) document.getElementById('text').textContent = 'Still loading. If nothing happens, reload the page.'; }, 15000);
 
-const current = f => fetch(`js/${f}.js`, { cache: 'no-cache', signal: AbortSignal.timeout(8000) }).then(r => r.blob()).catch(() => {});
+const current = f => fetch(`js/${f}.js`, { cache: 'no-cache', signal: AbortSignal.timeout?.(8000) }).then(r => r.blob()).catch(() => {});
 Promise.all(FILES.map(current)).then(() => {
   const map = document.createElement('script');
   map.type = 'module';

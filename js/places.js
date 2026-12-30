@@ -1,5 +1,6 @@
 // The stops on the way home, and the things you can ask about along the way.
 import { polar, fromEquatorial, comoving, TO_CENTRE } from './sky.js';
+import { TELESCOPES } from './telescopes.js';
 import { ARMS, onArm, inGalaxy, fromSun } from './shapes.js';
 
 export const STOPS = [
@@ -100,6 +101,8 @@ export const LANDMARKS = [
   { id: 'mercury', name: 'Mercury', show: [5.05, 5.4], body: 'Mercury', size: 'A little wider than our Moon', text: 'The smallest planet, and the fastest. Its year lasts 88 days.' },
   { id: 'moon', name: 'Moon', show: [5.5, 6.1], body: 'Moon', size: 'About 384,000 kilometres away',
     text: 'The only other place people have stood. Every other planet would fit side by side in the gap between here and there, just about.' },
+  // Their positions change by the minute, so where they are is filled in later.
+  ...TELESCOPES.map(t => ({ ...t, scope: t, body: t.id, show: t.low ? [5.9, 6.1] : t.number || t.id === 'tess' ? [5.68, 6.1] : [5.5, 5.8], size: 'Space telescope' })),
 ];
 
 const nice = n => n >= 1e9 ? `${n / 1e9} billion` : n >= 1e6 ? `${n / 1e6} million` : n.toLocaleString('en-US');

@@ -295,7 +295,7 @@ export class Renderer {
     this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     gl.enable(gl.BLEND);
   }
-  line(mesh, { rot, off, scale }, colour) {
+  line(mesh, { rot, off, scale, ball = [0, 0, 0, 0] }, colour) {
     const { gl } = this, { p, u } = this.lines;
     gl.useProgram(p);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -305,6 +305,7 @@ export class Renderer {
     gl.uniform2fv(u.uProj, this.proj);
     gl.uniform1f(u.uLift, this.view.lift);
     gl.uniform4fv(u.uCol, colour);
+    gl.uniform4fv(u.uBall, ball);
     this.run(mesh, gl.LINE_STRIP);
   }
 }

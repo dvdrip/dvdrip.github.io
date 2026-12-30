@@ -1,6 +1,6 @@
 # Data
 
-These files are not covered by the MIT licence in the root of this repository. `tools/build-data.js` makes the `.bin` and `.json` files from the sources below, and `tools/build-earth.ps1` makes the pictures.
+These files are not covered by the MIT licence in the root of this repository. `tools/build-data.js` makes the `.bin` and `.json` files from the sources below, and `tools/build-earth.ps1` makes the pictures. `tools/build-telescopes.js` makes `telescopes.json`.
 
 | File | Source | Terms | Changes |
 |---|---|---|---|
@@ -12,6 +12,7 @@ These files are not covered by the MIT licence in the root of this repository. `
 | `clouds.jpg` | [Blue Marble clouds](https://web.archive.org/web/20250109030918id_/https://eoimages.gsfc.nasa.gov/images/imagerecords/57000/57747/cloud_combined_2048.jpg). Credit: NASA Goddard Space Flight Center, image by Reto Stöckli, enhancements by Robert Simmon | As above | Made grey |
 | `lights.jpg` | [Black Marble 2012](https://assets.science.nasa.gov/content/dam/science/esd/eo/images/imagerecords/144000/144875/BlackMarble_2012_01deg.jpg). Credit: NASA Earth Observatory images by Joshua Stevens, using Suomi NPP VIIRS data from Miguel Román, NASA GSFC | As above | Kept only the lights, shrunk to 2048 x 1024 |
 | `moon.jpg` | [CGI Moon Kit](https://science.nasa.gov/svs/cgi-moon-kit), `lroc_color_2k.jpg`. Credit: NASA's Scientific Visualization Studio | As above | Shrunk to 1024 x 512 |
+| `telescopes.json` | Orbit elements from [CelesTrak](https://celestrak.org/), and positions from [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) for Webb, Roman, Euclid and TESS | Both are free to use. CelesTrak asks that data isn't fetched more often than it changes | Positions rounded to 10 km. Horizons had no position for Roman from 28 December 2026 to 18 January 2027, so that stretch is a smooth curve between the days around it |
 
 NASA does not endorse this site.
 

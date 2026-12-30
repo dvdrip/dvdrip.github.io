@@ -30,21 +30,26 @@ export function pieceAt([x, y, z]) {
 // Keeps a fixed number of pieces, and swaps out the one unused for longest. get fetches a piece, put stores it in a slot.
 export function shelf(slots, get, put, atOnce = 4) {
   const held = new Map(), waiting = new Set(), failed = new Map(), ready = [];   // held: piece -> { slot, used, shown }
+  let time = 0;
+  // Wait after a failure, longer each time, so a slow connection isn't kept busy with the same few pieces.
+  const later = key => { const times = (failed.get(key)?.times ?? 0) + 1; failed.set(key, { times, until: time + 20 * 2 ** Math.min(times - 1, 5) }); waiting.delete(key); };
   const free = Array.from({ length: slots }, (_, i) => i);
   return {
     held,
     want(list, now) {
+      time = now;
       list = list.slice(0, slots);
       for (const key of list) if (held.has(key)) held.get(key).used = now;
       for (const key of list) {
         if (waiting.size >= atOnce) break;
-        if (held.has(key) || waiting.has(key) || now < (failed.get(key) ?? 0)) continue;
+        if (held.has(key) || waiting.has(key) || now < (failed.get(key)?.until ?? 0)) continue;
         waiting.add(key);
-        get(key).then(image => { failed.delete(key); ready.push([key, image]); }, () => { failed.set(key, now + 20); waiting.delete(key); });
+        get(key).then(image => { failed.delete(key); ready.push([key, image]); }, () => later(key));
       }
     },
     // One new piece a frame at most, so nothing stutters. Returns whether anything changed.
     step(dt, now) {
+      time = now;
       let changed = false;
       if (ready.length) {
         const [key, image] = ready.shift();

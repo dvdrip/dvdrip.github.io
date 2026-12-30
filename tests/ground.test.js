@@ -41,11 +41,18 @@ test('the shelf never holds more than it has room for, and drops the one unused 
   assert.equal(put.length, 4);
 });
 
-test('a piece that fails is left alone for a while, then tried again', async () => {
-  let asked = 0;
-  const s = shelf(2, async () => { asked++; throw new Error('offline'); }, () => {});
-  s.want([1], 0); await settle(); s.want([1], 5); await settle();
-  assert.equal(asked, 1);
-  s.want([1], 21); await settle();
-  assert.equal(asked, 2);
+test('a piece that fails waits from then on, longer each time, and the others get their turn', async () => {
+  const asked = [], fail = {};
+  const s = shelf(3, key => { asked.push(key); return new Promise((_, no) => { fail[key] = no; }); }, () => {}, 1);
+  s.want([1, 2], 0);
+  s.step(0, 60);                       // it took a minute to give up
+  fail[1](new Error('slow')); await settle();
+  s.want([1, 2], 61);
+  assert.deepEqual(asked, [1, 2]);
+  fail[2](new Error('slow')); await settle();
+  s.want([1], 79); assert.equal(asked.length, 2);
+  s.want([1], 81); assert.equal(asked.length, 3);
+  fail[1](new Error('slow')); await settle();
+  s.want([1], 110); assert.equal(asked.length, 3);
+  s.want([1], 122); assert.equal(asked.length, 4);
 });

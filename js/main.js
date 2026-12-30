@@ -92,7 +92,7 @@ function sharpen(dt) {
       const slots = Math.min(screen.width, screen.height) < 600 ? 14 : 24;   // 4 MB of graphics memory each
       gl.shelve(slots, SIDE, ACROSS, DOWN);
       pieces = shelf(slots, async key => {
-        const r = await fetch(`data/ground/${Math.floor(key / ACROSS)}-${key % ACROSS}.jpg`, { signal: AbortSignal.timeout?.(20000) });
+        const r = await fetch(`data/ground/${Math.floor(key / ACROSS)}-${key % ACROSS}.jpg`, { signal: AbortSignal.timeout?.(60000) });
         if (!r.ok) throw new Error(r.status);
         return createImageBitmap(await r.blob(), { colorSpaceConversion: 'none' });
       }, (slot, image) => gl.putPiece(slot, image));

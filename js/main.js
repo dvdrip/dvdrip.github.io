@@ -95,13 +95,15 @@ function sharpen(dt) {
     const across = [0, 1, 2].map(c => sky.times(bodies.ground.Earth, view.rows[c]));   // the screen's axes, seen from the ground
     const eye = { centre: view.seen(bodies.Earth), radius: sky.EARTH_RADIUS / view.D, sun: view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth))),
       wide: innerWidth / innerHeight / view.f, high: 1 / view.f, lift: view.lift };
+    let made = false;   // setting memory aside takes a moment, so only for one kind at a time
     for (const [name, set] of Object.entries(SETS)) {
       const list = wanted({ ...eye, set, toGround: n => {
         const at = [0, 1, 2].map(k => across[0][k] * n[0] + across[1][k] * n[1] + across[2][k] * n[2]);
         return name === 'clouds' ? underClouds(at, drifted(drift)) : at;
       } });
       if (!pieces[name]) {
-        if (!list.length) continue;
+        if (!list.length || made) continue;
+        made = true;
         gl.shelve(name, set.slots[phone], SIDE, set);
         pieces[name] = shelf(set.slots[phone], async key => {
           const r = await fetch(`data/${name}/${Math.floor(key / set.across)}-${key % set.across}.jpg`, { signal: AbortSignal.timeout?.(60000) });

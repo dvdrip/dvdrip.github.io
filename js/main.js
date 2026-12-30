@@ -1,7 +1,7 @@
 import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
-import { look, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, CLOSEST, TURTLE, EDGE } from './camera.js';
+import { look, over, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, CLOSEST, TURTLE, EDGE } from './camera.js';
 import { pace } from './pace.js';
 import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
 import { PROBES } from './finds.js';
@@ -83,11 +83,12 @@ async function pictures(get) {
     try { maps[body][i] = gl.picture(await createImageBitmap(await get(file, 'blob'), { colorSpaceConversion: 'none' }), grey); }
     catch (e) { console.warn('Left out a picture', e); }
   }));
-  if (small && room) sharper = async () => {   // small screens fetch the big one only when they come close
+  const fetchBig = async () => {   // small screens fetch the big one only when they come close
     sharper = null;
     try { const old = maps.Earth[0]; maps.Earth[0] = gl.picture(await createImageBitmap(await get('earth.jpg', 'blob'), { colorSpaceConversion: 'none' })); gl.gl.deleteTexture(old); }
-    catch (e) { console.warn('Kept the small picture', e); }
+    catch (e) { console.warn('Kept the small picture for now', e); setTimeout(() => { sharper = fetchBig; }, 20000); }
   };
+  if (small && room) sharper = fetchBig;
 }
 // Graphics drivers do a lot of work the first time each thing is drawn, so draw every stop once
 // while the loading screen is still up. Otherwise each would freeze the first journey for a moment.
@@ -421,8 +422,7 @@ function follow(l, dt) {
   let turnTo = l.stand?.yaw, tilt = l.stand?.pitch;
   if (l.low) {
     const v = sky.times(sky.transpose(sky.ECL_TO_GAL), placeOf(l).map((v, i) => v - bodies.Earth[i]));
-    const near = smooth(LAST, CLOSEST, s);
-    turnTo = Math.atan2(v[1], v[0]) - mix(0.45, 0.04, near); tilt = clamp(Math.asin(v[2] / Math.hypot(...v)) - mix(0.12, 0.34, near), -1.2, 1.2);
+    [turnTo, tilt] = over(v, s);
   }
   const gap = Math.atan2(Math.sin(turnTo - yaw), Math.cos(turnTo - yaw)), k = still.matches ? 1 : (1 - Math.exp(-dt * 1.8)) * (1 - smooth(0.6, 1.4, Math.abs(s - (trip?.to ?? target))));
   yaw += gap * k; pitch += (tilt - pitch) * k;

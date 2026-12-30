@@ -99,6 +99,12 @@ export function look({ s, yaw, pitch, aspect }, earth) {
   };
 }
 
+// The angles that keep something low above the Earth in view, given where it is from the Earth's centre (ecliptic)
+export function over(v, s) {
+  const near = smooth(LAST, CLOSEST, s);
+  return [Math.atan2(v[1], v[0]) - mix(0.45, 0.04, near), clamp(Math.asin(v[2] / Math.hypot(...v)) - mix(0.12, 0.34, near), -1.2, 1.2)];
+}
+
 // The angle to stand at so the Sun lights most of the side facing us.
 export function sunny(earthInAU) {
   return Math.atan2(-earthInAU[1], -earthInAU[0]) + 0.95;

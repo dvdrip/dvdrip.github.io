@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPTHS, LAST, CLOSEST, depth, look, frame, glide, nearer, stand } from '../js/camera.js';
+import { DEPTHS, LAST, CLOSEST, depth, look, over, frame, glide, nearer, stand } from '../js/camera.js';
 import { STOPS, LANDMARKS, scaleBar } from '../js/places.js';
 import { web } from '../js/shapes.js';
 import * as sky from '../js/sky.js';
@@ -44,6 +44,16 @@ test('leaning in at Earth is smooth, stops above the ground and keeps the horizo
     }
     const up = (last / sky.EARTH_RADIUS - 1) * 6371;
     assert.ok(up > 3000 && up < 3600, `${up} km up`);
+  }
+});
+
+test('a low telescope stays in the picture all the way down', () => {
+  const r = sky.EARTH_RADIUS * 6878 / 6371;
+  for (const [w, h, lift] of [[1280, 800, 0], [375, 667, 0.24]]) for (let s = LAST; s <= CLOSEST + 1e-9; s += 0.02) for (let lon = 0; lon < 6.2; lon += 0.5) for (const lat of [-0.9, 0, 0.9]) {
+    const v = [Math.cos(lat) * Math.cos(lon), Math.cos(lat) * Math.sin(lon), Math.sin(lat)].map(x => x * r), [yaw, pitch] = over(v, s);
+    const cam = look({ s, yaw, pitch, aspect: w / h }, earth), [x, y, z] = cam.seen(sky.times(sky.ECL_TO_GAL, v).map((p, i) => p + earth[i]));
+    const k = cam.f * h / 2, at = [w / 2 - x * k / z, h / 2 * (1 - lift) + y * k / z];
+    assert.ok(z < 0 && at[0] > 0 && at[0] < w && at[1] > 0 && at[1] < h, `${at} at ${s.toFixed(2)}, ${w} wide`);
   }
 });
 

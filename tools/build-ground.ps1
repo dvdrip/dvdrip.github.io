@@ -23,4 +23,4 @@ public static class Pieces {
 }
 '@
 $to = (New-Item -ItemType Directory -Force "$PSScriptRoot/../data/ground").FullName
-[Pieces]::Cut((Resolve-Path $Picture).Path, $to, 16, 8)
+[Pieces]::Cut((Resolve-Path -LiteralPath $Picture).Path, $to, 16, 8)

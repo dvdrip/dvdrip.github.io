@@ -104,7 +104,7 @@ uniform int uBody;        // 0 Earth, 1 Moon, 2 the edge of the observable unive
 uniform vec3 uSun;
 uniform mat3 uGround;     // from the screen's axes to ones fixed to the body
 uniform float uGain, uTime;
-uniform sampler2D uMap;
+uniform sampler2D uMap, uClouds, uLights;
 out vec4 o;
 ${NOISE}
 void main() {
@@ -136,46 +136,47 @@ void main() {
     o = vec4(c * (0.010 + 0.30 * rim) * uGain, 0.0);
     return;
   }
-  float cover = clamp((uRadius - miss) / soft + 0.5, 0.0, 1.0);
+  float cover = clamp((uRadius - miss) / soft + 0.5, 0.0, 1.0), h = sqrt(max(uRadius * uRadius - miss * miss, 0.0));
+  vec3 n = normalize(d * (along - h) - uCentre), g = uGround * n;
+  // Where that is on the map. The step from one pixel to the next must not jump where the map's ends meet.
+  vec2 at = vec2(atan(g.y, g.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / 3.1415927), dx = dFdx(at), dy = dFdy(at);
+  dx.x -= round(dx.x); dy.x -= round(dy.x);
   // Air glowing past the edge of the globe
   vec3 halo = vec3(0.0);
   if (uBody == 0 && along > 0.0) {
     float above = max(miss / uRadius - 1.0, 0.0), lit = smoothstep(-0.30, 0.6, dot(normalize(d * along - uCentre), uSun));
-    halo = vec3(0.13, 0.32, 0.80) * exp(-above * 48.0) * smoothstep(0.14, 0.02, above) * lit * 0.55;
+    halo = vec3(0.13, 0.32, 0.80) * exp(-above * 75.0) * smoothstep(0.14, 0.02, above) * lit * 0.60;
   }
   if (cover <= 0.0) {
     if (uBody == 1 || along < 0.0) discard;
     o = vec4(halo * uGain, 0.0);
     return;
   }
-  float h = sqrt(max(uRadius * uRadius - miss * miss, 0.0));
-  vec3 n = normalize(d * (along - h) - uCentre), g = uGround * n;
   float sun = dot(n, uSun), face = max(dot(n, -d), 0.0);
-  vec3 c;
+  vec3 c = textureGrad(uMap, at, dx, dy).rgb;
   if (uBody == 1) {
-    float seas = smoothstep(0.46, 0.60, fbm(g * 2.3 + 3.0)), rough = fbm(g * 16.0);
-    c = mix(vec3(0.46, 0.45, 0.43), vec3(0.20, 0.20, 0.21), seas) * (0.72 + 0.5 * rough) * (max(sun, 0.0) * 1.3 + 0.006);
+    c *= 1.5 * (max(sun, 0.0) * 1.3 + 0.006);
   } else {
-    vec2 at = vec2(atan(g.y, g.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / 3.1415927);
-    vec3 m = texture(uMap, at).rgb;
-    float lat = abs(g.z), grain = fbm(g * 14.0);
-    float land = smoothstep(0.15, 0.35, m.r), dry = smoothstep(0.52, 0.95, m.r + (grain - 0.5) * 0.25);
-    vec3 green = mix(vec3(0.045, 0.115, 0.035), vec3(0.13, 0.17, 0.065), smoothstep(0.2, 0.7, grain));
-    green = mix(green, vec3(0.17, 0.17, 0.11), smoothstep(0.82, 0.95, lat));
-    vec3 ground = mix(green, vec3(0.50, 0.37, 0.21) * (0.7 + 0.6 * grain), dry);
-    ground = mix(ground, vec3(0.86, 0.90, 0.94), max(m.g, smoothstep(0.955, 0.98, lat + (grain - 0.5) * 0.05)));
-    vec3 sea = mix(vec3(0.008, 0.035, 0.095), vec3(0.02, 0.09, 0.15), smoothstep(0.35, 0.7, fbm(g * 4.0)));
-    sea = mix(sea, vec3(0.75, 0.83, 0.90), smoothstep(0.965, 0.985, g.z + (grain - 0.5) * 0.05));
-    float day = smoothstep(-0.10, 0.22, sun), glare = pow(max(dot(reflect(d, n), uSun), 0.0), 55.0);
-    c = mix(sea + vec3(1.0, 0.92, 0.80) * glare * 0.05, ground, land) * (max(sun, 0.0) * 1.55 + 0.006);
-    vec3 q = g * 3.1 + vec3(uTime * 0.004, 0.0, 0.0);
-    float cloud = fbm(q * vec3(1.0, 1.0, 1.9) + 1.7 * fbm(q * 1.4));
-    cloud = smoothstep(0.80, 1.12, cloud + 0.28);
-    c = mix(c, vec3(0.94, 0.96, 1.0) * (max(sun, 0.0) * 0.95 + 0.008), cloud * 0.85);
-    c += vec3(1.0, 0.66, 0.30) * m.b * m.b * (1.0 - day) * (1.0 - cloud * 0.7) * 0.9;
-    float air = pow(1.0 - face, 3.0);
-    c += vec3(0.13, 0.32, 0.80) * (0.035 + air * 0.62) * smoothstep(-0.2, 0.6, sun);
-    c += vec3(0.75, 0.28, 0.10) * air * smoothstep(0.2, 0.0, abs(sun + 0.02)) * 0.16;
+    // Which way the Sun is from here, as a step across the map: clouds drop their shadows the other way.
+    float round_ = max(length(g.xy), 0.05);
+    vec3 s = uGround * uSun, east = vec3(-g.y, g.x, 0.0) / round_, north = cross(g, east);
+    vec2 aside = vec2(dot(s, east) / (6.2831853 * round_), -dot(s, north) / 3.1415927) * 0.006 / max(sun, 0.25);
+    vec2 sky = at + vec2(uTime * 0.00003, 0.0);
+    float cloud = smoothstep(0.10, 0.92, textureGrad(uClouds, sky, dx, dy).r), shade = smoothstep(0.10, 0.92, textureGrad(uClouds, sky + aside, dx, dy).r);
+    float sea = smoothstep(1.2, 2.2, c.b / (c.r + 0.002)), day = smoothstep(-0.10, 0.20, sun);
+    vec3 look = reflect(d, n);
+    float glint = max(dot(look, uSun), 0.0);
+    // Sunlight reddens where it comes in low.
+    vec3 light = mix(vec3(1.0, 0.74, 0.54), vec3(1.0, 0.98, 0.95), smoothstep(0.0, 0.22, sun)) * ((sun + sqrt(sun * sun + 0.006)) * 0.85 + 0.002);
+    c = (c * 1.25 + sea * vec3(0.001, 0.006, 0.014)) * light * (1.0 - 0.55 * shade);
+    c += sea * vec3(1.0, 0.90, 0.74) * (pow(glint, 60.0) * 0.12 + pow(glint, 12.0) * 0.05) * (1.0 - shade * 0.8) * day;
+    c = mix(c, vec3(0.88, 0.92, 0.97) * light, cloud * 0.93);
+    float towns = textureGrad(uLights, at, dx, dy).r;
+    c += vec3(1.0, 0.66, 0.32) * towns * towns * (1.0 - day) * (1.0 - cloud * 0.8) * 1.6;
+    // Air, thicker towards the edge
+    float air = pow(1.0 - face, 3.6), noon = smoothstep(-0.12, 0.55, sun);
+    c = mix(c, vec3(0.16, 0.34, 0.74) * noon, clamp(0.035 + 0.62 * air, 0.0, 1.0) * noon);
+    c += vec3(0.80, 0.30, 0.10) * air * smoothstep(0.22, 0.0, abs(sun + 0.02)) * 0.09;
   }
   o = vec4((c * cover + halo * (1.0 - cover)) * uGain, cover);
 }`;

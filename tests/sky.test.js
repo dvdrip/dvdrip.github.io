@@ -80,6 +80,5 @@ test('the data files hold what the map expects', async () => {
   assert.equal((await read('quasars.bin')).length, 45000 * 8);
   const m31 = JSON.parse(await read('nearby.json')).find(g => g[0] === "MESSIER031");
   near(Math.hypot(m31[1], m31[2], m31[3]) / 1e6, 2.5, 0.1, 'Andromeda');
-  const earth = JSON.parse(await read('earth.json'));
-  assert.ok(earth.land.length > 100 && earth.towns.length > 1000);
+  for (const f of ['earth', 'clouds', 'lights', 'moon']) assert.deepEqual([...(await read(`${f}.jpg`)).subarray(0, 3)], [0xff, 0xd8, 0xff], f);
 });

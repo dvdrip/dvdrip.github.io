@@ -1,4 +1,4 @@
-import { turtleFrag, seaFrag, dust } from './turtle.js';
+import { turtleFrag, scoutFrag, seaFrag, dust } from './turtle.js';
 import { pointVert, pointFrag, flatVert, bodyFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
 
 const STAR = 0, DOT = 1, CLOUD = 2;
@@ -17,6 +17,7 @@ export class Renderer {
     this.post = this.program(flatVert, postFrag);
     this.add = this.program(flatVert, addFrag);
     this.blank = gl.createVertexArray();
+    this.none = this.picture(new ImageData(1, 1));
     this.image = gl.createTexture();
     this.buffer = gl.createFramebuffer();
     this.softImage = gl.createTexture();
@@ -64,13 +65,19 @@ export class Renderer {
   cloudMesh(data) { const { gl } = this; return this.mesh(data, 32, [[3, gl.FLOAT, false, 0], [2, gl.FLOAT, false, 12], [3, gl.FLOAT, false, 20]]); }
   lineMesh(data) { const { gl } = this; return this.mesh(data, 16, [[3, gl.FLOAT, false, 0], [1, gl.FLOAT, false, 12]]); }
 
-  earthMap(canvas) {
-    const { gl } = this;
-    this.map = gl.createTexture();
-    gl.bindTexture(gl.TEXTURE_2D, this.map);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, canvas);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+  // A picture that wraps round a globe. Colours are kept as light; grey ones just as numbers.
+  picture(image, grey) {
+    const { gl } = this, map = gl.createTexture(), fine = gl.getExtension('EXT_texture_filter_anisotropic');
+    gl.bindTexture(gl.TEXTURE_2D, map);
+    gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+    gl.texImage2D(gl.TEXTURE_2D, 0, grey ? gl.R8 : gl.SRGB8_ALPHA8, grey ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.generateMipmap(gl.TEXTURE_2D);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
     gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    if (fine) gl.texParameterf(gl.TEXTURE_2D, fine.TEXTURE_MAX_ANISOTROPY_EXT, 4);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    image.close?.();
+    return map;
   }
 
   begin(view) {
@@ -88,6 +95,7 @@ export class Renderer {
         gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, image, 0);
       }
     }
+    this.w = w; this.h = h;
     this.proj = [view.f / (w / h), view.f];
     this.px = view.f * h / 2;
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -98,17 +106,21 @@ export class Renderer {
     gl.enable(gl.BLEND);
   }
 
+  third(paint) {
+    const { gl, px, dpr, w, h } = this;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.softBuffer);
+    this.w = Math.ceil(w / 3); this.h = Math.ceil(h / 3); this.px = px / 3; this.dpr = dpr / 3;
+    gl.viewport(0, 0, this.w, this.h);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    paint();
+    Object.assign(this, { px, dpr, w, h });
+    gl.bindFramebuffer(gl.FRAMEBUFFER, this.buffer);
+    gl.viewport(0, 0, w, h);
+  }
   // Wide, blurry things are drawn a third of the size and stretched, which costs a ninth as much.
   soft(paint) {
-    const { gl, canvas } = this, { px, dpr } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.softBuffer);
-    gl.viewport(0, 0, Math.ceil(canvas.width / 3), Math.ceil(canvas.height / 3));
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    this.px = px / 3; this.dpr = dpr / 3;
-    paint();
-    this.px = px; this.dpr = dpr;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.buffer);
-    gl.viewport(0, 0, canvas.width, canvas.height);
+    const { gl } = this;
+    this.third(paint);
     gl.useProgram(this.add.p);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.activeTexture(gl.TEXTURE0);
@@ -145,7 +157,7 @@ export class Renderer {
     gl.uniform4f(u.uSize, faintest, 0, 0, 0);
     this.run(mesh);
   }
-  dots(mesh, place, { size, min, max, a, b, region, regionCol, hole, slab }) {
+  dots(mesh, place, { size, min, max, a, b, region, regionCol, hole, slab, share = 1 }) {
     const { gl } = this, u = this.setPoints(DOT, place);
     gl.uniform4f(u.uSize, size, min, Math.min(max, this.maxPoint), 0);
     gl.uniform3fv(u.uColA, a);
@@ -154,7 +166,7 @@ export class Renderer {
     gl.uniform3fv(u.uRegionCol, regionCol ?? [0, 0, 0]);
     gl.uniform2fv(u.uHole, hole ?? [0, 0]);
     gl.uniform1f(u.uSlab, slab ?? 0);
-    this.run(mesh);
+    this.run(mesh, gl.POINTS, Math.round(mesh.count * share));
   }
   clouds(mesh, place, min, max, share = 1) {
     const { gl } = this, u = this.setPoints(CLOUD, place);
@@ -173,16 +185,16 @@ export class Renderer {
     if (core) this.light(at, pixels * 0.3, [1, 1, 1], gain * 2);
   }
 
-  sphere(kind, { centre, radius, sun, ground, gain, time }) {
-    const { gl, canvas } = this, { p, u } = this.body;
+  sphere(kind, { centre, radius, sun, ground, gain, time, maps = [] }) {
+    const { gl, w: wide, h: high } = this, { p, u } = this.body;
     // Only touch the part of the screen the sphere can cover.
     const dist = Math.hypot(...centre), reach = radius * (kind === 0 ? 1.16 : 1.02);
     if (dist > reach && kind !== 3) {
       if (centre[2] > reach) return;
       const r = reach / Math.sqrt(dist * dist - reach * reach) * this.px * dist / Math.max(1e-6, -centre[2]) * 1.15 + 3;
-      const x = canvas.width / 2 + centre[0] / -centre[2] * this.px, y = canvas.height / 2 * (1 + this.view.lift) + centre[1] / -centre[2] * this.px;
+      const x = wide / 2 + centre[0] / -centre[2] * this.px, y = high / 2 * (1 + this.view.lift) + centre[1] / -centre[2] * this.px;
       const x0 = Math.max(0, Math.floor(x - r)), y0 = Math.max(0, Math.floor(y - r));
-      const w = Math.min(canvas.width, Math.ceil(x + r)) - x0, h = Math.min(canvas.height, Math.ceil(y + r)) - y0;
+      const w = Math.min(wide, Math.ceil(x + r)) - x0, h = Math.min(high, Math.ceil(y + r)) - y0;
       if (!(w > 0 && h > 0)) return;
       gl.enable(gl.SCISSOR_TEST);
       gl.scissor(x0, y0, w, h);
@@ -199,9 +211,12 @@ export class Renderer {
     gl.uniformMatrix3fv(u.uGround, false, ground);
     gl.uniform1f(u.uGain, gain);
     gl.uniform1f(u.uTime, time ?? 0);
-    gl.uniform1i(u.uMap, 0);
+    [u.uMap, u.uClouds, u.uLights].forEach((at, i) => {
+      gl.uniform1i(at, i);
+      gl.activeTexture(gl.TEXTURE0 + i);
+      gl.bindTexture(gl.TEXTURE_2D, maps[i] ?? this.none);
+    });
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.map);
     this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     gl.disable(gl.SCISSOR_TEST);
   }
@@ -210,7 +225,7 @@ export class Renderer {
   hatch() {
     if (this.eggs) return;
     const { gl } = this;
-    this.eggs = [turtleFrag, seaFrag].map(fs => {
+    this.eggs = [turtleFrag, seaFrag, scoutFrag].map(fs => {
       const p = gl.createProgram();
       for (const [type, src] of [[gl.VERTEX_SHADER, flatVert], [gl.FRAGMENT_SHADER, fs]]) {
         const s = gl.createShader(type);
@@ -231,15 +246,25 @@ export class Renderer {
     if (gl.isContextLost() || (ext && !eggs.every(p => gl.getProgramParameter(p, ext.COMPLETION_STATUS_KHR)))) return 'wait';
     const bad = eggs.find(p => !gl.getProgramParameter(p, gl.LINK_STATUS));
     if (bad) { this.barren = true; console.warn('No turtle on this device', gl.getProgramInfoLog(bad)); return 'no'; }
-    [this.beast, this.sea] = eggs.map(p => this.uniforms(p));
+    [this.beast, this.sea, this.scout] = eggs.map(p => this.uniforms(p));
     this.dust = this.cloudMesh(dust());
     return 'yes';
   }
   turtle(place) {
+    const { gl } = this;
     const specks = { rot: this.view.rot, off: place.centre, scale: place.radius, gain: place.gain };
     this.soft(() => this.past(this.sea, place));
     this.clouds(this.dust, specks, 1.3, 90);
+    // A quick look at a third of the size finds roughly how far away it is, so the full picture needs few steps.
+    const scouted = this.format !== gl.RGBA8;
+    if (scouted) this.third(() => { gl.disable(gl.BLEND); this.past(this.scout, place); gl.enable(gl.BLEND); });
+    gl.useProgram(this.beast.p);
+    gl.uniform1i(this.beast.u.uScouted, scouted ? 1 : 0);
+    gl.uniform1i(this.beast.u.uNear, 0);
+    gl.activeTexture(gl.TEXTURE0);
+    gl.bindTexture(gl.TEXTURE_2D, scouted ? this.softImage : null);
     this.past(this.beast, place);
+    gl.bindTexture(gl.TEXTURE_2D, null);
     this.clouds(this.dust, { ...specks, gain: specks.gain * 0.8 }, 1.3, 90, 0.12);   // some of it in front
   }
   past({ p, u }, { centre, radius, ground, gain, time }) {

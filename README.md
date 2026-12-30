@@ -29,7 +29,7 @@ If your system asks for reduced motion, the map stays still and moves between st
 | 868 close galaxies | Updated Nearby Galaxy Catalog (Karachentsev and others 2013) |
 | 45,000 quasars, an even sample | Million Quasars catalogue (Flesch) |
 | Planet positions, right now | [JPL's approximate elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html), good until 2050 |
-| Coasts, ice and towns | [Natural Earth](https://www.naturalearthdata.com/) |
+| Earth's land, sea, clouds and city lights, and the Moon's face | NASA satellite pictures |
 
 The catalogues were downloaded from NASA's [HEASARC archive](https://heasarc.gsfc.nasa.gov/). See [Licence](#licence) for the terms.
 
@@ -40,7 +40,7 @@ The catalogues were downloaded from NASA's [HEASARC archive](https://heasarc.gsf
 - The stars inside the two Magellanic Clouds, which are scattered at random around the real position.
 - The faint blue web of far galaxies and the colours at the edge.
 - The glow of the Milky Way across the sky.
-- Earth's clouds, deserts and land colours, and the markings on the Moon.
+- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's.
 - The distance of about 210 faraway bright stars whose measured distance is too uncertain. They are placed 3,262 light-years out, in the right direction.
 - Galaxies in clusters are pulled together, because their own movement blurs their distances.
 - The turtle.
@@ -69,6 +69,12 @@ To download the catalogues again and rebuild `data/`:
 node tools/build-data.js
 ```
 
+To rebuild the pictures of Earth and the Moon (Windows only), save the four NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg`, `clouds.jpg`, `night.jpg` and `moon.jpg`, then:
+
+```
+powershell -ExecutionPolicy Bypass -File tools/build-earth.ps1 <folder>
+```
+
 ## How it is made
 
 Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2, and the sound is made with Web Audio.
@@ -81,14 +87,15 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/places.js` | The stops, the labels and their words |
 | `js/turtle.js` | You'll have to zoom out and see |
 | `js/quips.js` | What the marker says |
-| `js/shapes.js` | The Milky Way, the far web and Earth's surface map |
+| `js/shapes.js` | The Milky Way and the far web |
 | `js/shaders.js`, `js/renderer.js` | WebGL |
 | `js/sound.js` | The sound |
-| `tools/build-data.js` | Makes the files in `data/` from the catalogues |
+| `tools/build-data.js` | Makes the star and galaxy files in `data/` |
+| `tools/build-earth.ps1` | Makes the pictures of Earth and the Moon in `data/` |
 
 ## Licence
 
-The code is [MIT](LICENSE). The files in `data/` are not: the star data is ESA's, under a licence that asks for credit and doesn't allow commercial use. [data/README.md](data/README.md) lists the source, terms and changes for each file.
+The code is [MIT](LICENSE). The files in `data/` are not: the star data is ESA's, under a licence that asks for credit and doesn't allow commercial use, and the pictures are NASA's. [data/README.md](data/README.md) lists the source, terms and changes for each file.
 
 ## Publishing
 

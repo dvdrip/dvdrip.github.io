@@ -98,31 +98,3 @@ export function web(count = 110000, cells = 11) {
   }
   return b;
 }
-
-// Land, ice and towns drawn flat, for the shader to wrap round the globe.
-// Red: 0 sea, half green land, full desert. Green: ice. Blue: town lights.
-const DESERTS = [[8, 23, 30, 9], [46, 24, 13, 10], [62, 36, 12, 9], [84, 40, 11, 5], [104, 42, 13, 5], [71, 27, 5, 4], [131, -25, 17, 9], [20, -24, 9, 8], [-69, -23, 4, 9], [-69, -42, 5, 9], [-110, 32, 10, 8], [-103, 26, 5, 5], [47, 7, 6, 5]];
-export function drawEarth({ land, ice, towns }) {
-  const c = document.createElement('canvas'), w = c.width = 2048, h = c.height = 1024, g = c.getContext('2d');
-  const X = v => (v / 3600 + 0.5) * w, Y = v => (0.5 - v / 1800) * h;
-  const trace = rings => { const p = new Path2D(); for (const r of rings) { p.moveTo(X(r[0]), Y(r[1])); for (let i = 2; i < r.length; i += 2) p.lineTo(X(r[i]), Y(r[i + 1])); p.closePath(); } return p; };
-  g.fillStyle = '#000'; g.fillRect(0, 0, w, h);
-  const ground = trace(land);
-  g.fillStyle = 'rgb(128 0 0)'; g.fill(ground, 'evenodd');
-  g.globalCompositeOperation = 'lighter';
-  g.save(); g.clip(ground, 'evenodd');
-  for (const [lon, lat, rx, ry] of DESERTS) {
-    g.save(); g.translate(X(lon * 10), Y(lat * 10)); g.scale(rx / 360 * w, ry / 180 * h);
-    const s = g.createRadialGradient(0, 0, 0.35, 0, 0, 1.25);
-    s.addColorStop(0, 'rgb(127 0 0)'); s.addColorStop(1, 'rgb(0 0 0)');
-    g.fillStyle = s; g.fillRect(-1.3, -1.3, 2.6, 2.6); g.restore();
-  }
-  g.restore();
-  g.fillStyle = 'rgb(0 255 0)'; g.fill(trace(ice), 'evenodd');
-  for (const [lon, lat, size] of towns) {
-    const r = 1.0 + Math.max(0, size / 10 - 4.5) * 1.1, x = X(lon), y = Y(lat), s = g.createRadialGradient(x, y, 0, x, y, r);
-    s.addColorStop(0, `rgb(0 0 ${Math.min(255, 70 + size * 2.4 | 0)})`); s.addColorStop(1, 'rgb(0 0 0)');
-    g.fillStyle = s; g.fillRect(x - r, y - r, r * 2, r * 2);
-  }
-  return c;
-}

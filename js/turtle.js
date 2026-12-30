@@ -29,7 +29,7 @@ void main() {
   o = vec4(c * (0.25 + a) * smoothstep(1.3, 0.1, length(vAt)) * 0.42 * uGain, 0.0);
 }`;
 
-export const turtleFrag = `${HEAD}
+const SHAPE = `
 float egg(vec3 p, vec3 r) { float k = length(p / r); return k * (k - 1.0) / max(length(p / (r * r)), 1e-4); }
 float blend(float a, float b, float k) { float h = max(k - abs(a - b), 0.0) / k; return min(a, b) - h * h * k * 0.25; }
 // A limb from a to b, ra wide at one end and rb at the other, squashed flat
@@ -74,6 +74,39 @@ float skin(vec3 p) {
 }
 float turtle(vec3 p) { return min(shell(p), skin(p)); }
 
+
+// The stretch of the line of sight that could meet it, or false if it can't
+bool within(out vec3 from, out vec3 ray, out float t, out float end) {
+  vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
+  from = uGround * -uCentre / uRadius; ray = uGround * d;
+  vec3 middle = from - vec3(0.4, 0.0, -2.8);
+  float b = dot(middle, ray), h = b * b - dot(middle, middle) + 42.0;
+  if (h < 0.0) return false;
+  h = sqrt(h);
+  // It lies flat, so only the slice of space it fills needs searching.
+  vec2 slice = (vec2(-0.75, -6.1) - from.z) / (abs(ray.z) < 1e-4 ? 1e-4 : ray.z);
+  t = max(max(-b - h, 0.01), min(slice.x, slice.y)); end = min(-b + h, max(slice.x, slice.y));
+  return t < end;
+}
+`;
+
+// How far one can safely go before anything is near, for a whole block of pixels at once. Zero if nothing is.
+export const scoutFrag = `${HEAD}${SHAPE}
+void main() {
+  vec3 from, ray; float t, end;
+  o = vec4(0.0);
+  if (!within(from, ray, t, end)) return;
+  for (int i = 0; i < 80 && t < end; i++) {
+    float gap = turtle(from + ray * t);
+    if (gap < t / uPx * 2.0) break;
+    t += gap * 0.8;
+  }
+  if (t < end) o.r = t;
+}`;
+
+export const turtleFrag = `${HEAD}${SHAPE}
+uniform sampler2D uNear;
+uniform bool uScouted;
 // The plates of a sea turtle's shell: five down the middle and four each side.
 // Gives the distance to the nearest seam, and the way to the plate's middle in out_.
 float plates(vec2 p, out vec2 out_, out float id) {
@@ -114,15 +147,14 @@ vec3 stars(vec3 p, float px) {
 }
 
 void main() {
-  vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
-  vec3 from = uGround * -uCentre / uRadius, ray = uGround * d, middle = from - vec3(0.4, 0.0, -2.8);
-  float b = dot(middle, ray), h = b * b - dot(middle, middle) + 42.0;
-  if (h < 0.0) discard;
-  h = sqrt(h);
-  // It lies flat, so only the slice of space it fills needs searching.
-  vec2 slice = (vec2(-0.75, -6.1) - from.z) / (abs(ray.z) < 1e-4 ? 1e-4 : ray.z);
-  float t = max(max(-b - h, 0.01), min(slice.x, slice.y)), end = min(-b + h, max(slice.x, slice.y)), closest = 1e3;
-  if (t >= end) discard;
+  vec3 from, ray; float t, end, closest = 1e3;
+  if (!within(from, ray, t, end)) discard;
+  if (uScouted) {
+    ivec2 size = textureSize(uNear, 0);
+    float near = texelFetch(uNear, clamp(ivec2((vAt * 0.5 + 0.5) * vec2(size)), ivec2(0), size - 1), 0).r;
+    if (near <= 0.0) discard;
+    t = max(t, near - 0.02);
+  }
   bool hit = false;
   for (int i = 0; i < 72 && t < end; i++) {
     float gap = turtle(from + ray * t), px = t / uPx;

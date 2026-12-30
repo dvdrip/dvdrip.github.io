@@ -17,7 +17,7 @@ The "You are here" marker talks a little. Linger at a stop, poke the Earth, spin
 | Go to a stop | Click its name on the right, or press Page Up and Page Down |
 | Read about something | Click its name on the map |
 | Stop the slow turning | "Hold still" |
-| Find Hubble, Webb and other space telescopes | "Find a telescope" |
+| Find space telescopes, the Voyagers, and the biggest black holes and stars | "Find something" |
 
 If your system asks for reduced motion, the map stays still and moves between stops with a short fade.
 
@@ -31,6 +31,8 @@ If your system asks for reduced motion, the map stays still and moves between st
 | 45,000 quasars, an even sample | Million Quasars catalogue (Flesch) |
 | Planet positions, right now | [JPL's approximate elements](https://ssd.jpl.nasa.gov/planets/approx_pos.html), good until 2050 |
 | Hubble, Chandra, XMM-Newton and Fermi, right now | Orbits from [CelesTrak](https://celestrak.org/), fetched by the browser at most once a visit, and reused for six hours |
+| Voyager 1, Voyager 2 and New Horizons, and the way they went | JPL Horizons tables, saved in `data/` until the end of 2030 |
+| Six black holes and five giant stars | Published estimates, listed in [data/README.md](data/README.md) |
 | Webb, Roman, Euclid and TESS, right now | [JPL Horizons](https://ssd.jpl.nasa.gov/horizons/) tables, saved in `data/` until 2028 |
 | Earth's land, sea, clouds and city lights, and the Moon's face | NASA satellite pictures. The seabed is shaded from depth charts |
 
@@ -96,7 +98,8 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/main.js` | Loading, input, labels and the drawing order |
 | `js/camera.js` | The journey: distance, direction and what to look at |
 | `js/sky.js` | Planets, Moon, coordinates and distances |
-| `js/telescopes.js` | Where each space telescope is |
+| `js/telescopes.js` | Where each space telescope and probe is |
+| `js/finds.js` | The probes, black holes and giant stars |
 | `js/places.js` | The stops, the labels and their words |
 | `js/turtle.js` | You'll have to zoom out and see |
 | `js/quips.js` | What the marker says |

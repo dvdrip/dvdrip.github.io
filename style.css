@@ -160,7 +160,15 @@ dialog li { margin-top: .25rem; }
 dialog button { margin-top: 1.5rem; }
 
 #finder p { margin-top: .5rem; color: var(--quiet); }
-#scopes { list-style: none; margin-top: 1rem; padding: 0; }
+#scopes h3 { margin: 1.5rem 0 .5rem; }
+#scopes ul { list-style: none; padding: 0; }
+@media (min-width: 900px) {
+  #finder { width: min(58rem, calc(100vw - 2rem)); }
+  #scopes { columns: 2; column-gap: 2.5rem; margin-top: 1rem; }
+  #scopes section { break-inside: avoid; padding-bottom: 1.5rem; }
+  #scopes h3 { margin-top: 0; }
+}
+@media (min-width: 900px) and (pointer: fine) { #scopes li button { min-height: 36px; padding: .25rem 0; } }
 #scopes li { margin: 0; border-top: 1px solid var(--line); }
 #scopes button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; width: 100%; min-height: 44px; margin: 0; padding: .5rem 0; border: 0; border-radius: 0; background: none; text-align: left; align-items: baseline; }
 #scopes span + span { color: var(--quiet); font-size: .9375rem; font-variant-numeric: lining-nums tabular-nums; }

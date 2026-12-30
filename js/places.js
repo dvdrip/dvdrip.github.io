@@ -1,6 +1,7 @@
 // The stops on the way home, and the things you can ask about along the way.
 import { polar, fromEquatorial, comoving, TO_CENTRE } from './sky.js';
 import { TELESCOPES } from './telescopes.js';
+import { PROBES, HOLES, STARS } from './finds.js';
 import { ARMS, onArm, inGalaxy, fromSun } from './shapes.js';
 
 export const STOPS = [
@@ -65,8 +66,8 @@ export const LANDMARKS = [
   { id: 'wlm', name: 'WLM', show: [1.85, 2.35], near: 'WLM', size: '3.2 million light-years away',
     text: 'A lonely dwarf galaxy at the edge of the group.' },
 
-  { id: 'centre', name: 'Centre of the galaxy', show: [2.68, 3.6], at: [TO_CENTRE, 0, 0], size: 'About 27,000 light-years away',
-    text: 'A black hole called Sagittarius A* sits here, about four million times as heavy as the Sun.' },
+  { id: 'centre', name: 'Sagittarius A*', kind: 'hole', show: [2.68, 3.6], at: [TO_CENTRE, 0, 0], size: 'About 4 million times as heavy as the Sun', brief: 'About 4 million Suns',
+    text: 'The black hole at the centre of our own galaxy, about 27,000 light-years away. A small one, next to the record holders.' },
   { id: 'spur', name: 'Orion Spur', show: [3.12, 3.65], at: fromSun(inGalaxy(24200, 0.33)), size: 'Our neighbourhood',
     text: 'The short piece of spiral arm the Sun is in, between two of the big ones.' },
   { id: 'perseusarm', name: 'Perseus Arm', show: [2.72, 3.5], at: arm(ARMS.perseus, 38500), size: 'A major arm',
@@ -102,7 +103,10 @@ export const LANDMARKS = [
   { id: 'moon', name: 'Moon', show: [5.5, 6.1], body: 'Moon', size: 'About 384,000 kilometres away',
     text: 'The only other place people have stood. Every other planet would fit side by side in the gap between here and there, just about.' },
   // Their positions change by the minute, so where they are is filled in later.
-  ...TELESCOPES.map(t => ({ ...t, scope: t, body: t.id, show: t.low ? [5.9, 6.1] : t.number || t.id === 'tess' ? [5.68, 6.1] : [5.5, 5.8], size: 'Space telescope' })),
+  ...TELESCOPES.map(t => ({ ...t, kind: 'scope', scope: t, body: t.id, keep: [5.2, 9], show: t.low ? [5.9, 6.1] : t.number || t.id === 'tess' ? [5.68, 6.1] : [5.5, 5.8], size: 'Space telescope' })),
+  ...PROBES.map(p => ({ ...p, kind: 'probe', body: p.id, size: 'Space probe' })),
+  ...HOLES.map(h => ({ ...h, kind: 'hole' })),
+  ...STARS.map(t => ({ ...t, kind: 'star' })),
 ];
 
 const nice = n => n >= 1e9 ? `${n / 1e9} billion` : n >= 1e6 ? `${n / 1e6} million` : n.toLocaleString('en-US');

@@ -23,10 +23,11 @@ export function depth(s) {
   return (1 + 2 * t) * u * u * DEPTHS[i] + t * u * u * slopes[i] + t * t * (3 - 2 * t) * DEPTHS[i + 1] - t * t * u * slopes[i + 1];
 }
 
-// The place on the journey from which the camera is a given distance away, near the end of it
+// The place on the journey from which the camera is a given distance away
 export function nearer(far) {
-  let a = 4.5, b = LAST;
+  let a = 0, b = LAST;
   if (depth(b) > Math.log10(far)) return LAST;
+  if (depth(a) < Math.log10(far)) return 0;
   for (let i = 0; i < 30; i++) { const m = (a + b) / 2; depth(m) > Math.log10(far) ? a = m : b = m; }
   return b;
 }

@@ -1,4 +1,4 @@
-// Writes data/telescopes.json: today's orbits from CelesTrak and position tables from JPL Horizons. Run it now and then:
+// Writes data/telescopes.json: today's orbits from CelesTrak and position tables from JPL Horizons, for telescopes and probes. Run it now and then:
 //   node tools/build-telescopes.js
 import { writeFile } from 'node:fs/promises';
 import { TELESCOPES, usable } from '../js/telescopes.js';
@@ -31,4 +31,16 @@ for (const [id, [code, step, back]] of Object.entries(FAR)) {   // one at a time
   tables[id] = { start: `${start}T00:00Z`, step, rough: spans.map(s => s.map(i => day(Date.parse(start) + i * Math.min(1, step) * DAY))), km: out.filter((_, i) => i % every === 0).flatMap(p => p.map(v => Math.round(v / 10) * 10)) };
   console.log(id, 'until', day(Date.parse(start) + (rows.length - 1) * Math.min(1, step) * DAY), holes, 'bridged');
 }
-await writeFile(new URL('../data/telescopes.json', import.meta.url), JSON.stringify({ orbits, tables }));
+// The probes, from the Sun this time: the whole way since launch, and four years ahead
+const probes = {};
+for (const [id, [code, start]] of Object.entries({ voyager1: [-31, '1977-09-06'], voyager2: [-32, '1977-08-21'], newhorizons: [-98, '2006-01-20'] })) {
+  const q = new URLSearchParams({ format: 'text', COMMAND: `'${code}'`, OBJ_DATA: "'NO'", EPHEM_TYPE: "'VECTORS'", CENTER: "'500@10'", START_TIME: `'${start}'`, STOP_TIME: `'${day(Date.now() + 1460 * DAY)}'`,
+    STEP_SIZE: "'20d'", VEC_TABLE: "'1'", REF_PLANE: "'ECLIPTIC'", OUT_UNITS: "'AU-D'", CSV_FORMAT: "'YES'" });
+  const text = await (await get(`https://ssd.jpl.nasa.gov/api/horizons.api?${q}`)).text(), rows = text.split('$$SOE')[1]?.split('$$EOE')[0].trim().split('\n');
+  if (!rows) throw new Error(`${id}: ${text.slice(0, 400)}`);
+  const { out, holes } = mend(rows.map(r => r.split(',').slice(2, 5).map(v => v * 149597870.7)));
+  if (holes) throw new Error(`${id} has a hole`);
+  probes[id] = { start: `${start}T00:00Z`, step: 20, au: out.flatMap(p => p.map(v => +(v / 149597870.7).toFixed(3))) };
+  console.log(id, rows.length, 'points');
+}
+await writeFile(new URL('../data/telescopes.json', import.meta.url), JSON.stringify({ orbits, tables, probes }));

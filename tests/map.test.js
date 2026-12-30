@@ -80,3 +80,15 @@ test('the camera can be asked for a distance', () => {
   for (const far of [1e-8, 1e-7, 8e-7]) assert.ok(Math.abs(depth(nearer(far)) - Math.log10(far)) < 1e-6);
   assert.equal(nearer(1e-12), LAST);
 });
+
+test('things to find have a place in the right part of the sky and a short description', () => {
+  const finds = LANDMARKS.filter(l => l.kind), count = k => finds.filter(l => l.kind === k).length;
+  assert.deepEqual(['scope', 'probe', 'hole', 'star'].map(count), [8, 3, 6, 5]);
+  for (const l of finds) if (l.kind === 'hole' || l.kind === 'star') assert.ok(l.brief && (l.at || l.star), l.id);
+  // Published galactic longitude and latitude
+  for (const [id, lon, lat] of [['m87', 283.78, 74.49], ['vycma', 239.35, -5.07], ['dfk1', 26.1, -0.07], ['mucep', 100.6, 4.32]]) {
+    const at = finds.find(l => l.id === id).at, want = sky.polar(lon, lat), r = Math.hypot(...at);
+    assert.ok(Math.hypot(...at.map((v, i) => v / r - want[i])) < 0.004, id);
+  }
+  assert.equal(nearer(1e13), 0);
+});

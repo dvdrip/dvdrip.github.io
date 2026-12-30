@@ -3,7 +3,8 @@ import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
 import { look, sunny, nearer, glide, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
 import { pace } from './pace.js';
-import { TELESCOPES, tracker, whereabouts, KM } from './telescopes.js';
+import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
+import { PROBES } from './finds.js';
 import { galaxy, web, random } from './shapes.js';
 import { STOPS, TURTLE_STOP, LANDMARKS, scaleBar } from './places.js';
 import { HERE, AT_STOPS, AT_TURTLE, AWAY, reply, pusher } from './quips.js';
@@ -37,7 +38,7 @@ async function load() {
   const get = async (f, kind) => { const r = await fetch(`data/${f}`, { cache: 'no-cache' }); if (!r.ok) throw new Error(`${f}: ${r.status}`); return r[kind](); };
   const [stars, galaxies, quasars, names, near, orbiting] = await Promise.all([
     get('stars.bin', 'arrayBuffer'), get('galaxies.bin', 'arrayBuffer'), get('quasars.bin', 'arrayBuffer'),
-    get('named.json', 'json'), get('nearby.json', 'json'), 
+    get('named.json', 'json'), get('nearby.json', 'json'),
     get('telescopes.json', 'json').catch(e => { console.warn('No telescopes', e); return { orbits: [], tables: {} }; })]);
   scopes = tracker(orbiting);
   const coming = pictures(get);
@@ -119,6 +120,7 @@ function placeBodies(now) {
   bodies.Moon = bodies.Earth.map((v, i) => v + m[i]);
   bodies.ground = { Earth: sky.galToGround(now), Moon: sky.galToMoon(m) };
   for (const t of TELESCOPES) { const at = scopes.at(t, now); bodies[t.id] = at && bodies.Earth.map((v, i) => v + at[i] * KM); }
+  for (const { id } of PROBES) bodies[id] = scopes.probe(id, now)?.map(v => v * AU);
   const hour = Math.floor(now / 3600000);
   if (hour === orbitHour) return;
   orbitHour = hour;
@@ -232,11 +234,12 @@ function draw(now) {
     }
   }
   const globe = [...view.seen(bodies.Earth), sky.EARTH_RADIUS / D];
-  if (s > 5.2 && log < -5) for (const l of LANDMARKS) {
-    if (!l.scope || !bodies[l.body] || hidden(view.seen(bodies[l.body]), globe)) continue;
-    const near = smooth(l.show[0] - 0.08, l.show[0], s) * (1 - smooth(l.show[1], l.show[1] + 0.08, s));
-    if (l === chosen) gl.light(view.seen(bodies[l.body]), 13, [0.80, 0.90, 1.0], 1.6, true);
-    else if (near > 0) gl.light(view.seen(bodies[l.body]), 6, [0.80, 0.90, 1.0], near);
+  for (const l of FINDS) {
+    const near = l.quiet || l.id === 'centre' ? 0 : smooth(l.show[0] - 0.08, l.show[0], s) * (1 - smooth(l.show[1], l.show[1] + 0.08, s));
+    const picked = l === chosen && kept(l), at = (picked || near > 0) && placeOf(l), p = at && view.seen(at);
+    if (!p || p[2] > -1e-4 || (l.scope && hidden(p, globe))) continue;
+    if (picked) gl.light(p, 13, GLOW[l.kind], 1.6, l.kind !== 'star');
+    else gl.light(p, 6, GLOW[l.kind], near);
   }
   gl.finish(fade * (1 - dip));
 
@@ -244,10 +247,15 @@ function draw(now) {
     const near = (1 - smooth(-2.2, -1.2, log)) * smooth(-6.3, -4.2, log) * fade;
     if (near > 0) for (const n of sky.PLANETS) gl.line(orbits[n], { rot, off: origin, scale: AU / D }, [...LOOKS[n][1].map(c => c * 0.8), 0.42 * near]);
     const month = smooth(-8.3, -7.4, log) * (1 - smooth(-5.8, -4.8, log)) * fade;
+    if (chosen?.kind === 'probe' && path) gl.line(path, { rot, off: origin, scale: AU / D }, [0.66, 0.78, 0.95, 0.6 * fade * (1 - smooth(-1.6, -1.1, log))]);
     if (chosen?.scope && path) gl.line(path, { rot, off: view.seen(bodies.Earth), scale: 1e6 * KM / D, ball: globe }, [0.66, 0.78, 0.95, 0.6 * smooth(5.2, 5.5, s) * fade]);
     if (month > 0) gl.line(moonPath, { rot, off: view.seen(bodies.Earth), scale: AU / D, ball: globe }, [0.72, 0.72, 0.70, 0.5 * month]);
   }
 }
+// Things the finder can go to. Those that move are looked up, the rest stay put.
+const FINDS = LANDMARKS.filter(l => l.kind), GLOW = { scope: [0.80, 0.90, 1.0], probe: [0.80, 0.90, 1.0], hole: [0.86, 0.80, 1.0], star: [1.0, 0.48, 0.32] };
+const placeOf = l => l.body ? bodies[l.body] : l.at;
+const kept = l => !!l.keep && s >= l.keep[0] && s <= l.keep[1];
 // Whether the Earth is in the way
 function hidden(p, [x, y, z, r]) {
   const far = Math.hypot(...p), t = (p[0] * x + p[1] * y + p[2] * z) / far;
@@ -261,7 +269,7 @@ const earthShown = () => smooth(0.8, 3, earthPixels());
 const buttons = LANDMARKS.map(l => {
   const b = document.createElement('button');
   b.type = 'button'; b.textContent = l.name; b.hidden = true; b.setAttribute('aria-pressed', 'false');
-  b.addEventListener('click', () => chosen === l ? choose(null) : l.scope ? find(l) : choose(l));
+  b.addEventListener('click', () => chosen === l ? choose(null) : l.kind ? find(l) : choose(l));
   $('labels').append(b);
   return { l, b, w: 0, on: false };
 });
@@ -293,12 +301,12 @@ function labels() {
     taken.push([Math.min(left, at[0] - 14), y - h - 14, Math.max(left + w, at[0] + 14), y + 10]);
   }
   const earth = view.log < -5 ? spot(bodies.Earth) : null, globe = [...view.seen(bodies.Earth), sky.EARTH_RADIUS / view.D];
-  for (const e of buttons) {
+  for (const e of chosen ? [...buttons].sort((a, b) => (b.l === chosen) - (a.l === chosen)) : buttons) {   // the chosen one gets its place first
     const { l, b } = e;
-    const place = l.body ? bodies[l.body] : l.at;
-    let p = place && ((s >= l.show[0] && s <= l.show[1]) || (l === chosen && s > 5.2)) ? spot(place) : null;
+    const place = placeOf(l);
+    let p = place && ((!l.quiet && s >= l.show[0] && s <= l.show[1]) || (l === chosen && kept(l))) ? spot(place) : null;
     if (p && l.scope && hidden(p[2], globe)) p = null;
-    if (p && earth && l.body && !l.scope) {   // behind the Earth
+    if (p && earth && l.body && !l.kind) {   // behind the Earth
       const away = Math.hypot(p[0] - earth[0], p[1] - earth[1]);
       if (away < earthPixels() * 1.05 && Math.hypot(...p[2]) > Math.hypot(...earth[2])) p = null;
     }
@@ -348,7 +356,7 @@ function mark(l) {
   show(l ?? stopAt(stopShown));
 }
 
-// ---- Telescopes
+// ---- Finding things
 
 // Fresh orbits from CelesTrak, at most every few hours. Without them the saved ones do, less exactly.
 async function refresh() {
@@ -364,51 +372,87 @@ async function refresh() {
     if (!r.ok) throw new Error(r.status);
     const wanted = TELESCOPES.map(t => t.number), list = (await r.json()).filter(o => wanted.includes(o?.NORAD_CAT_ID));
     scopes.refresh(list);
-    if (chosen?.scope) trace(chosen);
+    if (chosen?.scope && path) trace(chosen);
     try { localStorage.setItem(KEEP, JSON.stringify({ at: Date.now(), list })); } catch { /* fine without */ }
   } catch (e) { console.warn('Using the saved orbits', e); }
 }
 function trace(l) {
-  const points = scopes.path(l.scope, new Date(), d => sky.times(sky.ECL_TO_GAL, sky.planet('Earth', d)));
+  const now = new Date(), small = l.scope ? 1e6 : 1;   // millions of kilometres, or Earth-Sun distances
+  const points = l.scope ? scopes.path(l.scope, now, d => sky.times(sky.ECL_TO_GAL, sky.planet('Earth', d))) : l.kind === 'probe' ? scopes.trail(l.id, now) : [];
   traced = clock;
   if (path) gl.drop(path);
-  path = points.length > 1 ? gl.lineMesh(new Float32Array(points.flatMap((p, i) => [...p.map(v => v / 1e6), i / (points.length - 1)]))) : null;
+  path = points.length > 1 ? gl.lineMesh(new Float32Array(points.flatMap((p, i) => [...p.map(v => v / small), i / (points.length - 1)]))) : null;
 }
 const nowAt = l => {
+  if (l.kind === 'probe') return farOff(bodies[l.id]?.map(v => v / AU), bodies.Earth.map(v => v / AU));
+  if (!l.scope) return l.size;
   const now = new Date(), old = scopes.age(l.scope, now), at = scopes.at(l.scope, now);
   return whereabouts(l.scope, at, now) + (at && old > (l.scope.low ? 7 : 60) ? `, roughly. Its last known orbit is ${Math.round(old)} days old` : at && scopes.rough(l.scope, now) ? ', roughly' : '');
 };
 function find(l) {
-  refresh();
-  const at = scopes.at(l.scope, new Date());
+  if (l.scope) refresh();
+  const at = placeOf(l);
   if (!at) return;
-  travel(l.scope.low ? LAST : nearer(Math.hypot(...at) * KM * 3.6), 0, l.name);
   l.size = nowAt(l);
+  let goal = LAST;
+  if (!l.low) {
+    mark(l); measure();   // the panel's new size decides how much room there is
+    l.stand = stand(at, Math.hypot(...at.map((v, i) => v - (l.scope ? bodies.Earth[i] : 0))), l.name.length * 8 + 30);
+    goal = l.stand.s;
+  }
+  if (!l.scope) l.keep = [goal - 0.7, goal + 0.7];
+  travel(goal, 0, l.name);
   mark(l);   // read out on arrival
   if (trip) trip.pick = l;
   following = l;
   trace(l);
 }
-// Stand so the telescope is in front of the Earth if it is close, or beside it if it is far.
+// Try standing all round, and pick the view that shows both it and us, clear of the words on the screen.
+function stand(at, far, label) {
+  const w = innerWidth, h = innerHeight, apart = Math.min(w, h) * 0.32;
+  const covered = (x0, x1, y) => x0 < 8 || x1 > w - 8 || y < 24 || y > h - 24 || keepOff.some(r => x0 < r.right + 6 && x1 > r.left - 6 && y - 24 < r.bottom && y + 40 > r.top);
+  let best = { cost: Infinity };
+  for (const back of [3.6, 5, 7]) {
+    if (best.cost < 200) break;   // good enough from here
+    const s = nearer(far * back);
+    for (let yaw = -Math.PI; yaw < Math.PI; yaw += 0.2) for (const pitch of [0.2, 0.4, 0.7, 1, 1.25, -0.3, -0.7, -1.1]) {
+      const v = look({ s, yaw, pitch, aspect: w / h }, bodies.Earth), k = v.f * h / 2;
+      const [[x, y, deep], [hx, hy, hz]] = [at, v.log < -2 ? bodies.Earth : [0, 0, 0]].map(p => { const q = v.seen(p); return [w / 2 + q[0] * k / -q[2], h / 2 * (1 - view.lift) - q[1] * k / -q[2], q[2]]; });
+      if (deep > -0.1 || hz > -0.1) continue;
+      const cost = (covered(x - 12, x + label, y) && covered(x - label, x + 12, y) ? 2000 : 0) + (covered(hx - 12, hx + 12, hy) ? 1000 : 0)
+        + Math.abs(Math.hypot(x - hx, y - hy) - apart) + Math.abs(pitch - 0.3) * 60 + (back - 3.6) * 30;
+      if (cost < best.cost) best = { cost, s, yaw, pitch };
+    }
+  }
+  return best;
+}
+// Keep a low telescope in front of the Earth. For the rest, turn to the place picked above.
 function follow(l, dt) {
-  const away = bodies[l.body]?.map((v, i) => v - bodies.Earth[i]);
-  if (!away) return;
-  const v = sky.times(sky.transpose(sky.ECL_TO_GAL), away), near = l.scope.low;
-  const turnTo = Math.atan2(v[1], v[0]) - (near ? 0.45 : 1.15), tilt = near ? clamp(Math.asin(v[2] / Math.hypot(...v)) - 0.12, -1.2, 1.2) : 0.2;
-  const gap = Math.atan2(Math.sin(turnTo - yaw), Math.cos(turnTo - yaw)), k = still.matches ? 1 : (1 - Math.exp(-dt * 1.8)) * smooth(4.6, 5.4, s);
+  if (!placeOf(l)) return;
+  let turnTo = l.stand?.yaw, tilt = l.stand?.pitch;
+  if (l.low) {
+    const v = sky.times(sky.transpose(sky.ECL_TO_GAL), placeOf(l).map((v, i) => v - bodies.Earth[i]));
+    turnTo = Math.atan2(v[1], v[0]) - 0.45; tilt = clamp(Math.asin(v[2] / Math.hypot(...v)) - 0.12, -1.2, 1.2);
+  }
+  const gap = Math.atan2(Math.sin(turnTo - yaw), Math.cos(turnTo - yaw)), k = still.matches ? 1 : (1 - Math.exp(-dt * 1.8)) * (1 - smooth(0.6, 1.4, Math.abs(s - (trip?.to ?? target))));
   yaw += gap * k; pitch += (tilt - pitch) * k;
   if ((held || still.matches) && !trip && Math.abs(gap) < 0.02) following = null;   // found it, now hold still
 }
 // For a few minutes after an update, a browser can pair this script with its saved copy of the older page, which has no list.
-const finder = !$('finder') ? [] : TELESCOPES.map(t => {
-  const l = LANDMARKS.find(x => x.scope === t), li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('span'), where = document.createElement('span');
-  b.type = 'button'; name.textContent = t.name; b.append(name, where);
+const finder = !$('finder') ? [] : [['scope', 'Space telescopes'], ['probe', 'Space probes'], ['hole', 'Biggest black holes, and ours'], ['star', 'Biggest stars']].flatMap(([kind, title]) => {
+  const group = document.createElement('section'), h = document.createElement('h3'), ul = document.createElement('ul');
+  h.id = `find-${kind}`; h.textContent = title; ul.setAttribute('aria-labelledby', h.id);
+  group.append(h, ul); $('scopes').append(group);
+  return FINDS.filter(l => l.kind === kind).sort((a, b) => kind === 'hole' ? (a.id === 'centre') - (b.id === 'centre') : 0).map(l => {
+  const li = document.createElement('li'), b = document.createElement('button'), name = document.createElement('span'), where = document.createElement('span');
+  b.type = 'button'; name.textContent = l.name; b.append(name, where);
   b.addEventListener('click', () => { $('finder').close(); find(l); });
-  li.append(b); $('scopes').append(li);
+  li.append(b); ul.append(li);
   return { l, b, where };
+  });
 });
 function listWhere() {
-  for (const { l, b, where } of finder) { const w = nowAt(l); if (where.textContent !== w) where.textContent = w; b.disabled = !bodies[l.body]; }
+  for (const { l, b, where } of finder) { where.textContent = l.brief ?? nowAt(l).split('. Light')[0]; b.disabled = !placeOf(l); }
 }
 
 const railButtons = STOPS.map((stop, i) => {
@@ -419,16 +463,16 @@ const railButtons = STOPS.map((stop, i) => {
   return b;
 });
 function panel() {
-  if (chosen && trip?.pick !== chosen && (chosen.scope ? s < 5.2 : s < chosen.show[0] || s > chosen.show[1])) {
+  if (chosen && trip?.pick !== chosen && (chosen.kind ? !kept(chosen) : s < chosen.show[0] || s > chosen.show[1])) {
     chosen = following = null;
     for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
     show(stopAt(stopShown));
   }
   if (clock - told > 1) {
     told = clock;
-    if (chosen?.scope) { chosen.size = nowAt(chosen); if ($('size').textContent !== chosen.size) { $('size').textContent = chosen.size; requestAnimationFrame(measure); } }
+    if (chosen?.body && chosen.kind) { chosen.size = nowAt(chosen); if ($('size').textContent !== chosen.size) { $('size').textContent = chosen.size; requestAnimationFrame(measure); } }
     // Keep the trail joined to the telescope.
-    if (chosen?.scope && path && clock - traced > (chosen.scope.low ? 8 : 600)) trace(chosen);
+    if (chosen?.scope && path && clock - traced > (chosen.low ? 8 : 600)) trace(chosen);
   }
   if (s > 4.8) refresh();
   const i = Math.round(s);
@@ -568,8 +612,8 @@ function move(dt) {
   } else if (still.matches) s = target;
   else [s, speed] = glide(s, target, speed, dt);
 
-  if (following && s > 4.6) follow(following, dt);
-  else if (guided && !chosen?.scope) {
+  if (following && Math.abs(s - (trip?.to ?? target)) < 1.4) follow(following, dt);
+  else if (guided && (following || !chosen?.kind)) {
     const i = Math.min(LAST - 1, Math.floor(s));
     const want = mix(pitchAt(i), pitchAt(i + 1), smooth(0, 1, s - i));
     pitch += (want - pitch) * (still.matches ? 1 : 1 - Math.exp(-dt * 1.2));
@@ -579,7 +623,7 @@ function move(dt) {
       yaw += gap * (still.matches ? 1 : 1 - Math.exp(-dt * 0.9 * (s < 0 ? smooth(0, 0.3, -s) : smooth(5.1, 5.6, s))));
     }
   }
-  if (!held && !still.matches && !pointers.size && !chosen?.scope) yaw += dt * 0.014 * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
+  if (!held && !still.matches && !pointers.size && !chosen?.kind) yaw += dt * 0.014 * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
 
   // Left alone for a minute, it wanders by itself.
   const alone = (performance.now() - lastTouch) / 1000;
@@ -679,7 +723,7 @@ $('sound').addEventListener('click', () => {
 });
 const reading = () => $('about').open || !!$('finder')?.open;
 $('more').addEventListener('click', () => $('about').showModal());
-$('find')?.addEventListener('click', () => { refresh(); listWhere(); $('finder').showModal(); });
+$('find')?.addEventListener('click', () => { listWhere(); $('finder').showModal(); });
 $('close').addEventListener('click', () => $('about').close());
 $('shut')?.addEventListener('click', () => $('finder').close());
 for (const id of ['about', 'finder']) $(id)?.addEventListener('click', e => {

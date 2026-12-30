@@ -89,6 +89,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/quips.js` | What the marker says |
 | `js/shapes.js` | The Milky Way and the far web |
 | `js/shaders.js`, `js/renderer.js` | WebGL |
+| `js/pace.js` | Draws fewer pixels when a device can't keep up |
 | `js/sound.js` | The sound |
 | `tools/build-data.js` | Makes the star and galaxy files in `data/` |
 | `tools/build-earth.ps1` | Makes the pictures of Earth and the Moon in `data/` |

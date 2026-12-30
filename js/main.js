@@ -2,6 +2,7 @@ import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
 import { look, sunny, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
+import { pace } from './pace.js';
 import { galaxy, web, random } from './shapes.js';
 import { STOPS, TURTLE_STOP, LANDMARKS, scaleBar } from './places.js';
 import { HERE, AT_STOPS, AT_TURTLE, AWAY, reply, pusher } from './quips.js';
@@ -18,10 +19,11 @@ const LOOKS = {   // width of the dot in pixels, colour
   Jupiter: [12, [1.0, 0.82, 0.62]], Saturn: [11, [1.0, 0.86, 0.58]], Uranus: [9, [0.62, 0.92, 0.96]], Neptune: [9, [0.42, 0.56, 1.0]],
 };
 
+const sharpness = pace();
 let gl, mesh, maps, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
-let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, strain = 0, running = true;
+let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, running = true;
 let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
@@ -585,13 +587,7 @@ function frame(t) {
   clock += dt;
   if (!held && !still.matches) drift += dt;   // stops where it is, so nothing jumps
   fade = Math.min(1, fade + dt / 1.6);
-  // If frames keep coming late, draw fewer pixels. One slow moment is not enough.
-  if (real < 0.2) slow += real, frames++;
-  if (frames === 45) {
-    strain = slow / 45 > 0.0215 ? strain + 1 : 0;
-    if (strain === 2) { gl.quality = Math.max(0.5, gl.quality * 0.82); strain = 0; }
-    slow = frames = 0;
-  }
+  gl.quality = sharpness(real);
   const now = new Date();
   placeBodies(now);
   move(dt);

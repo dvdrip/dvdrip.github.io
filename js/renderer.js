@@ -1,3 +1,4 @@
+import { turtleFrag } from './turtle.js';
 import { pointVert, pointFrag, flatVert, bodyFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
 
 const STAR = 0, DOT = 1, CLOUD = 2;
@@ -200,6 +201,21 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, this.map);
     this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     gl.disable(gl.SCISSOR_TEST);
+  }
+
+  turtle({ centre, radius, ground, gain, time }) {
+    const { gl } = this, { p, u } = this.beast ??= this.program(flatVert, turtleFrag);
+    gl.useProgram(p);
+    gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.uniform2fv(u.uProj, this.proj);
+    gl.uniform1f(u.uLift, this.view.lift);
+    gl.uniform1f(u.uPx, this.px);
+    gl.uniform3fv(u.uCentre, centre);
+    gl.uniform1f(u.uRadius, radius);
+    gl.uniformMatrix3fv(u.uGround, false, ground);
+    gl.uniform1f(u.uGain, gain);
+    gl.uniform1f(u.uTime, time);
+    this.run({ vao: this.blank }, gl.TRIANGLES, 3);
   }
 
   // Turns the collected light into a picture. Lines go on afterwards, where the browser smooths their edges.

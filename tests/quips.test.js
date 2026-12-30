@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { AT_STOPS, REPLIES, reply } from '../js/quips.js';
+import { AT_STOPS, AT_TURTLE, REPLIES, reply } from '../js/quips.js';
 import { STOPS } from '../js/places.js';
 
-const all = [...AT_STOPS.flat(), ...Object.values(REPLIES).flat()];
+const all = [...AT_STOPS.flat(), ...AT_TURTLE, ...Object.values(REPLIES).flat()];
 
 test('every stop has something to say', () => {
   assert.equal(AT_STOPS.length, STOPS.length);

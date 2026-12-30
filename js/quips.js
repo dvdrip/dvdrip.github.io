@@ -11,10 +11,14 @@ export const AT_STOPS = [
   ['Did you leave the oven on?', 'Everyone you know is in this picture'],
 ];
 
+export const AT_TURTLE = ['It’s turtles all the way down', 'Please don’t call it a tortoise'];
+
 // Answers to things people do. They take turns.
 export const REPLIES = {
   lost: ['Feeling lost? Try “Take me home”', 'In, out, in, out. Make up your mind'],
-  out: ['That’s all we can see. Nobody has the rest', 'Still nothing further out'],
+  out: ['That’s all we can see. Stop pushing'],
+  beyond: ['There’s another turtle under this one. Probably'],
+  turtle: ['It noticed', 'Good turtle', 'Easy. It’s carrying something'],
   close: ['Any closer and you’d need shoes', 'That’s as close as it gets. Try a window'],
   dizzy: ['Dizzy yet?', 'The universe can do this all day'],
   poke: ['Careful, people live here', 'That tickles', 'You just poked everyone', 'Fine. Which one of us are you looking for?'],

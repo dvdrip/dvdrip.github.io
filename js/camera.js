@@ -6,6 +6,8 @@ export const FOV = 45 * Math.PI / 180;
 // Distance from the camera at each stop, as a power of ten in light-years.
 export const DEPTHS = [11.12, 8.97, 6.72, 5.14, 1.55, -2.88, -8.58];
 export const LAST = DEPTHS.length - 1;
+// One step further out than the map admits to.
+export const TURTLE = -1;
 
 export const clamp = (v, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, v));
 export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a)); return t * t * (3 - 2 * t); };
@@ -15,6 +17,7 @@ export const mix = (a, b, t) => a + (b - a) * t;
 const steps = DEPTHS.slice(1).map((v, i) => v - DEPTHS[i]);
 const slopes = DEPTHS.map((_, i) => i === 0 ? steps[0] : i === LAST ? steps[LAST - 1] * 0.6 : 2 * steps[i - 1] * steps[i] / (steps[i - 1] + steps[i]));
 export function depth(s) {
+  if (s < 0) return DEPTHS[0] + 0.8 * (1 - Math.exp(slopes[0] * Math.min(-s, 1) / 0.8));
   s = clamp(s, 0, LAST);
   const i = Math.min(LAST - 1, Math.floor(s)), t = s - i, u = 1 - t;
   return (1 + 2 * t) * u * u * DEPTHS[i] + t * u * u * slopes[i] + t * t * (3 - 2 * t) * DEPTHS[i + 1] - t * t * u * slopes[i + 1];
@@ -54,12 +57,15 @@ export function frame(log) {
   return unquat([Math.cos(half * t), q[1] * sign * k, q[2] * sign * k, q[3] * sign * k]);
 }
 
+export const EDGE = 4.62e10;   // light-years to the edge of what we can see
 export function look({ s, yaw, pitch, aspect }, earth) {
   const log = depth(s) + Math.log10(clamp(1 / aspect, 1, 2.4)), D = 10 ** log, F = frame(log);
   const cp = Math.cos(pitch), sp = Math.sin(pitch), cy = Math.cos(yaw), sy = Math.sin(yaw);
   const col = (a, b, c) => F.map(r => r[0] * a + r[1] * b + r[2] * c);
   const back = col(cp * cy, cp * sy, sp), up = col(-sp * cy, -sp * sy, cp), right = col(-sy, cy, 0);
-  const at = focus(log, earth, aspect), eye = at.map((v, i) => v + back[i] * D);
+  const at = focus(log, earth, aspect);
+  at[2] -= smooth(0, 1, -s) * 2.5 * EDGE;   // make room for what is underneath
+  const eye = at.map((v, i) => v + back[i] * D);
   const rows = [right, up, back];
   return {
     log, D, F, at, eye, rows, f: 1 / Math.tan(FOV / 2),

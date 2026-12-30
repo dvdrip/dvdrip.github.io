@@ -19,15 +19,19 @@ export const STOPS = [
     text: 'Home. Day and night are where they are at this moment, and the lights are real towns.' },
 ];
 
+// Not on the list of stops. You have to keep going.
+export const TURTLE_STOP = { name: 'Turtle', size: 'About 460 billion light-years, nose to tail',
+  text: 'It has been carrying the universe this whole time and never once complained. We made this one up, as far as anyone knows.' };
+
 const MLY = 1e6, gal = (l, b, d) => polar(l, b, d);
 const arm = (a, r) => fromSun(inGalaxy(r, onArm(a, r)));
 
 // show: the part of the journey where the label appears. Earlier in the list wins when labels collide.
 // A place is either fixed (at) or looked up while drawing (star, near, body).
 export const LANDMARKS = [
-  { id: 'edge', name: 'Edge of what we can see', show: [-1, 0.45], at: gal(100, 52, 4.62e10), size: '46 billion light-years away',
+  { id: 'edge', name: 'Edge of what we can see', show: [-0.3, 0.45], at: gal(100, 52, 4.62e10), size: '46 billion light-years away',
     text: 'The oldest light there is, let loose about 380,000 years after the Big Bang. There is almost certainly more universe beyond, but no light from it has reached us.' },
-  { id: 'jades', name: 'JADES-GS-z14-0', show: [-1, 0.5], at: fromEquatorial(53.083, -27.856, comoving(14.18)), size: 'About 34 billion light-years away today',
+  { id: 'jades', name: 'JADES-GS-z14-0', show: [-0.3, 0.5], at: fromEquatorial(53.083, -27.856, comoving(14.18)), size: 'About 34 billion light-years away today',
     text: 'One of the most distant galaxies ever seen, found by the James Webb telescope. Its light set out when the universe was under 300 million years old.' },
   { id: '3c273', name: '3C 273', show: [0.45, 0.85], at: gal(289.95, 64.36, comoving(0.158)), size: 'About 2 billion light-years away',
     text: 'The first quasar ever identified, and the brightest in our sky. A good amateur telescope can pick it out.' },

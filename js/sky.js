@@ -80,10 +80,17 @@ export function moon(date) {
 // How far the Earth has turned: the sky longitude above Greenwich, in degrees.
 export const siderealAngle = date => ((280.46061837 + 360.98564736629 * centuries(date) * 36525) % 360 + 360) % 360;
 
+// The Earth's axis wobbles slowly. Turns J2000 directions into ones along that day's equator.
+export function precession(date) {
+  const T = centuries(date), turn = 2306.2 * T / 3600, tip = 2004.3 * T / 3600;
+  const about = a => [[cos(a), sin(a), 0], [-sin(a), cos(a), 0], [0, 0, 1]];
+  return product(about(-turn), product([[cos(tip), 0, -sin(tip)], [0, 1, 0], [sin(tip), 0, cos(tip)]], about(-turn)));
+}
+
 // Turns a galactic direction into one fixed to the ground: x at 0N 0E, z at the north pole.
 export function galToGround(date) {
   const a = siderealAngle(date), spin = [[cos(a), sin(a), 0], [-sin(a), cos(a), 0], [0, 0, 1]];
-  return product(spin, GAL_TO_EQ);
+  return product(spin, product(precession(date), GAL_TO_EQ));
 }
 
 // Turns a galactic direction into one on the Moon's ground, given where the Moon is from Earth.

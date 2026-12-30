@@ -23,6 +23,20 @@ export function depth(s) {
   return (1 + 2 * t) * u * u * DEPTHS[i] + t * u * u * slopes[i] + t * t * (3 - 2 * t) * DEPTHS[i + 1] - t * t * u * slopes[i + 1];
 }
 
+// The place on the journey from which the camera is a given distance away, near the end of it
+export function nearer(far) {
+  let a = 4.5, b = LAST;
+  if (depth(b) > Math.log10(far)) return LAST;
+  for (let i = 0; i < 30; i++) { const m = (a + b) / 2; depth(m) > Math.log10(far) ? a = m : b = m; }
+  return b;
+}
+
+// Follows a goal without ever changing speed suddenly. Returns the new place and speed.
+export function glide(at, goal, speed, dt, stiff = 7) {
+  const gap = at - goal, k = (speed + stiff * gap) * dt, e = Math.exp(-stiff * dt);
+  return [goal + (gap + k) * e, (speed - stiff * k) * e];
+}
+
 // The point looked at, in light-years from the Sun. Far out it leans towards whatever fills the
 // view; close in it settles on the Sun, then on Earth. Each lean shrinks faster than the view
 // does, so we never slide out of the picture on the way in.

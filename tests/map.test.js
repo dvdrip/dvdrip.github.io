@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { DEPTHS, LAST, depth, look, frame } from '../js/camera.js';
+import { DEPTHS, LAST, depth, look, frame, glide, nearer } from '../js/camera.js';
 import { STOPS, LANDMARKS, scaleBar } from '../js/places.js';
 import { web } from '../js/shapes.js';
 import * as sky from '../js/sky.js';
@@ -61,4 +61,22 @@ test('the scale bar fits and reads well', () => {
 test('the web stays inside the edge', () => {
   const xyz = new Int16Array(web(2000, 11));
   for (let i = 0; i < xyz.length; i += 4) assert.ok(Math.hypot(xyz[i], xyz[i + 1], xyz[i + 2]) <= 32767);
+});
+
+test('scrolling glides: no sudden change of speed, no overshoot, soon there', () => {
+  let s = 3, v = 0, goal = 3, last = 0;
+  for (let i = 0; i < 180; i++) {
+    if (i === 10 || i === 22 || i === 30) goal += 0.11;   // clicks of a wheel
+    [s, v] = glide(s, goal, v, 1 / 60);
+    assert.ok(Math.abs(v - last) < 0.11 * 7 * 7 / 60 * 1.05, `speed jumped by ${v - last}`);
+    assert.ok(s <= goal + 1e-9);
+    last = v;
+  }
+  assert.ok(goal - s < 1e-3);
+  const [one] = glide(0, 1, 0, 0.05), half = glide(0, 1, 0, 0.025), [two] = glide(half[0], 1, half[1], 0.025);
+  assert.ok(Math.abs(one - two) < 1e-9, 'the same at any frame rate');
+});
+test('the camera can be asked for a distance', () => {
+  for (const far of [1e-8, 1e-7, 8e-7]) assert.ok(Math.abs(depth(nearer(far)) - Math.log10(far)) < 1e-6);
+  assert.equal(nearer(1e-12), LAST);
 });

@@ -48,17 +48,18 @@ export class Renderer {
   }
 
   // attributes: [size, type, normalised, offset] for each shader input
+  drop({ vao, store }) { this.gl.deleteVertexArray(vao); this.gl.deleteBuffer(store); }
   mesh(data, stride, attributes) {
-    const { gl } = this, vao = gl.createVertexArray();
+    const { gl } = this, vao = gl.createVertexArray(), store = gl.createBuffer();
     gl.bindVertexArray(vao);
-    gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+    gl.bindBuffer(gl.ARRAY_BUFFER, store);
     gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW);
     attributes.forEach(([size, type, normalised, offset], i) => {
       gl.enableVertexAttribArray(i);
       gl.vertexAttribPointer(i, size, type, normalised, stride, offset);
     });
     gl.bindVertexArray(null);
-    return { vao, count: data.byteLength / stride };
+    return { vao, store, count: data.byteLength / stride };
   }
   starMesh(data) { const { gl } = this; return this.mesh(data, 16, [[3, gl.FLOAT, false, 0], [2, gl.SHORT, false, 12]]); }
   dotMesh(data) { const { gl } = this; return this.mesh(data, 8, [[3, gl.SHORT, true, 0], [2, gl.UNSIGNED_BYTE, true, 6]]); }
@@ -295,7 +296,7 @@ export class Renderer {
     this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     gl.enable(gl.BLEND);
   }
-  line(mesh, { rot, off, scale }, colour) {
+  line(mesh, { rot, off, scale, ball = [0, 0, 0, 0] }, colour) {
     const { gl } = this, { p, u } = this.lines;
     gl.useProgram(p);
     gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
@@ -305,6 +306,7 @@ export class Renderer {
     gl.uniform2fv(u.uProj, this.proj);
     gl.uniform1f(u.uLift, this.view.lift);
     gl.uniform4fv(u.uCol, colour);
+    gl.uniform4fv(u.uBall, ball);
     this.run(mesh, gl.LINE_STRIP);
   }
 }

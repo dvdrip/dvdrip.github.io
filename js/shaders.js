@@ -57,7 +57,10 @@ void main() {
     light *= aData.y * min(1.0, r * r) * (1.0 - smoothstep(1.5, 5.0, r));
     vCol = aCol * light;
   }
-  gl_PointSize = light < 0.0004 ? 0.0 : px;
+  // A point narrower than about three pixels blinks as it drifts from one to the next, so spread its light over a few.
+  float wide = max(px, uKind == 0 ? 3.6 : 3.0);
+  vCol *= px * px / (wide * wide);
+  gl_PointSize = light < 0.0004 ? 0.0 : wide;
   if (light < 0.0004) gl_Position = vec4(2.0, 2.0, 0.0, 1.0);
 }`;
 
@@ -186,12 +189,16 @@ precision highp float;
 layout(location=0) in vec3 aPos;
 layout(location=1) in float aAge;
 uniform mat3 uRot; uniform vec3 uOff; uniform float uScale; uniform vec2 uProj; uniform float uLift;
-out float vAge;
-void main() { vec3 v = uRot * aPos * uScale + uOff; vAge = aAge; gl_Position = vec4(v.xy * uProj - vec2(0.0, uLift * v.z), 0.0, -v.z); }`;
+out float vAge; out vec3 vAt;
+void main() { vec3 v = uRot * aPos * uScale + uOff; vAge = aAge; vAt = v; gl_Position = vec4(v.xy * uProj - vec2(0.0, uLift * v.z), 0.0, -v.z); }`;
 export const lineFrag = `#version 300 es
 precision highp float;
-in float vAge; uniform vec4 uCol; out vec4 o;
-void main() { float a = uCol.a * mix(0.22, 1.0, vAge * vAge); o = vec4(uCol.rgb * a, a); }`;
+in float vAge; in vec3 vAt; uniform vec4 uCol, uBall; out vec4 o;
+void main() {
+  // The part behind the Earth doesn't show.
+  vec3 d = normalize(vAt); float t = dot(uBall.xyz, d);
+  if (uBall.w > 0.0 && t > 0.0 && length(vAt) > t && length(uBall.xyz - d * t) < uBall.w) discard;
+  float a = uCol.a * mix(0.22, 1.0, vAge * vAge); o = vec4(uCol.rgb * a, a); }`;
 
 export const addFrag = `#version 300 es
 precision highp float;

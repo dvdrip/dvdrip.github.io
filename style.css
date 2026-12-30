@@ -159,6 +159,13 @@ dialog ul { padding-left: 1.1rem; }
 dialog li { margin-top: .25rem; }
 dialog button { margin-top: 1.5rem; }
 
+#finder p { margin-top: .5rem; color: var(--quiet); }
+#scopes { list-style: none; margin-top: 1rem; padding: 0; }
+#scopes li { margin: 0; border-top: 1px solid var(--line); }
+#scopes button { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 1rem; width: 100%; min-height: 44px; margin: 0; padding: .5rem 0; border: 0; border-radius: 0; background: none; text-align: left; align-items: baseline; }
+#scopes span + span { color: var(--quiet); font-size: .9375rem; font-variant-numeric: lining-nums tabular-nums; }
+#scopes button:hover:enabled span:first-child { text-decoration: underline; text-underline-offset: 4px; }
+
 #broken, .noscript { position: fixed; inset: 0; display: grid; place-content: center; padding: 1.5rem; background: var(--ink); text-align: center; }
 #broken h2 { font-size: 1.625rem; }
 #broken p { max-width: 32rem; margin-top: .5rem; }
@@ -178,7 +185,9 @@ dialog button { margin-top: 1.5rem; }
   #place { left: 1rem; width: calc(100vw - 4.5rem); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 96px + 1rem); }
   #name { font-size: 1.625rem; }
   #text { font-size: .9375rem; line-height: 1.4; }
-  #tools { left: 1rem; right: 1rem; display: grid; grid-template-columns: 1fr 1fr; bottom: max(1rem, env(safe-area-inset-bottom)); }
+  #tools { left: 1rem; right: 1rem; display: grid; grid-template-columns: repeat(6, 1fr); bottom: max(1rem, env(safe-area-inset-bottom)); }
+  #tools button { grid-column: span 2; padding: 0 .25rem; font-size: .875rem; white-space: nowrap; }
+  #tools #home, #tools #find { grid-column: span 3; }
   #home, #hold, #sound { min-width: 0; }
   #rail { right: .25rem; top: 40%; }
   #stops button { width: 44px; min-height: 44px; padding: 0; }
@@ -200,8 +209,8 @@ dialog button { margin-top: 1.5rem; }
 /* Very small, or zoomed a long way in */
 @media (max-width: 480px) and (max-height: 500px) {
   #title, #size { display: none; }
-  #tools { flex-wrap: wrap; right: 3.5rem; }
-  #tools button { padding: 0 .5rem; font-size: .875rem; }
+  #tools { flex-wrap: wrap; right: 3rem; gap: .5rem .25rem; }
+  #tools button { padding: 0 .25rem; font-size: .8125rem; }
   #place { width: calc(100vw - 4.5rem); bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 96px + .25rem); }
   #text { font-size: .8125rem; line-height: 1.25; }
 }

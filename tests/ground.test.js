@@ -1,0 +1,51 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readdir } from 'node:fs/promises';
+import { wanted, pieceAt, shelf, ACROSS, DOWN } from '../js/ground.js';
+
+const settle = () => new Promise(r => setTimeout(r, 0));
+
+test('every piece of the ground is there', async () => {
+  const there = new Set(await readdir(new URL('../data/ground/', import.meta.url)));
+  assert.equal(there.size, ACROSS * DOWN);
+  for (let k = 0; k < ACROSS * DOWN; k++) assert.ok(there.has(`${Math.floor(k / ACROSS)}-${k % ACROSS}.jpg`));
+});
+
+test('pieces run from the date line eastwards and from north to south', () => {
+  const at = (lat, lon) => { const a = lat * Math.PI / 180, o = lon * Math.PI / 180; return pieceAt([Math.cos(a) * Math.cos(o), Math.cos(a) * Math.sin(o), Math.sin(a)]); };
+  assert.equal(at(89, -179), 0);
+  assert.equal(at(-89, 179), ACROSS * DOWN - 1);
+  assert.equal(at(1, 1), 3 * ACROSS + 8);
+  assert.equal(pieceAt([0, 0, 1]) < ACROSS, true);
+  assert.equal(pieceAt([-1, 0, 0]) < ACROSS * DOWN, true);
+});
+
+test('only pieces in view and in daylight are asked for, the middle one first', () => {
+  const view = { centre: [0, 0, -1.5], radius: 1, sun: [0, 0, 1], toGround: ([x, y, z]) => [z, x, y], wide: 0.66, high: 0.41, lift: 0 };
+  const list = wanted(view);
+  assert.ok(list.length > 0 && list.length <= 12, `${list.length} pieces`);
+  assert.ok([3 * ACROSS + 7, 3 * ACROSS + 8, 4 * ACROSS + 7, 4 * ACROSS + 8].includes(list[0]));
+  assert.deepEqual(wanted({ ...view, sun: [0, 0, -1] }), []);
+  assert.deepEqual(wanted({ ...view, centre: [0, 0, 1.5] }), []);
+});
+
+test('the shelf never holds more than it has room for, and drops the one unused longest', async () => {
+  const put = [], s = shelf(3, async k => k, (slot, image) => put.push([slot, image]));
+  const go = async (list, now) => { s.want(list, now); await settle(); for (let i = 0; i < 5; i++) s.step(1, now); };
+  await go([1, 2, 3], 1);
+  assert.deepEqual([...s.held.keys()].sort(), [1, 2, 3]);
+  await go([2, 3], 2);
+  await go([2, 3, 4], 3);
+  assert.deepEqual([...s.held.keys()].sort(), [2, 3, 4]);
+  assert.equal(new Set([...s.held.values()].map(p => p.slot)).size, 3);
+  assert.equal(put.length, 4);
+});
+
+test('a piece that fails is left alone for a while, then tried again', async () => {
+  let asked = 0;
+  const s = shelf(2, async () => { asked++; throw new Error('offline'); }, () => {});
+  s.want([1], 0); await settle(); s.want([1], 5); await settle();
+  assert.equal(asked, 1);
+  s.want([1], 21); await settle();
+  assert.equal(asked, 2);
+});

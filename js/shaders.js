@@ -106,13 +106,29 @@ uniform float uPx;
 uniform int uBody;        // 0 Earth, 1 Moon, 2 the edge of the observable universe, 3 the Milky Way across our sky
 uniform vec3 uSun;
 uniform mat3 uGround;     // from the screen's axes to ones fixed to the body
-uniform float uGain, uTime;
+uniform float uGain;
+uniform float uTurn;      // how far round the clouds have drifted, in turns
 uniform sampler2D uMap, uClouds, uLights;
-uniform highp sampler2DArray uPieces;   // the ground up close
-uniform sampler2D uWhich;               // for each piece, where it is kept and how much of it shows
+// The ground, clouds and lights up close, in pieces, and for each piece where it is kept and how much of it shows
+uniform highp sampler2DArray uGroundIn, uCloudsIn, uLightsIn;
+uniform sampler2D uGroundAt, uCloudsAt, uLightsAt;
 uniform bool uClose;
+uniform float uFloat;     // how high the clouds are, in Earth radii
 out vec4 o;
 ${NOISE}
+const float PI = 3.1415927;
+vec2 onMap(vec3 g) { return vec2(atan(g.y, g.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI); }
+// Far off or at a slant, a pixel covers several of a piece's. The whole picture is smoother there.
+float detail(vec2 grid, vec2 dx, vec2 dy) { vec2 size = grid * 1024.0; return smoothstep(4.0, 1.8, max(length(dx * size), length(dy * size))); }
+vec3 sharper(vec3 whole, highp sampler2DArray pieces, sampler2D table, vec2 grid, vec2 at, float much) {
+  if (much <= 0.0) return whole;
+  vec2 cell = vec2(fract(at.x), clamp(at.y, 0.0, 1.0)) * grid, which = min(floor(cell), grid - 1.0), kept = texelFetch(table, ivec2(which), 0).rg;
+  if (kept.g <= 0.0) return whole;
+  return mix(whole, textureLod(pieces, vec3(((cell - which) * 1022.0 + 1.0) / 1024.0, floor(kept.r * 255.0 + 0.5)), 0.0).rgb, kept.g * much);
+}
+float cloudAt(vec2 at, vec2 dx, vec2 dy, float much) {
+  return smoothstep(0.10, 0.92, sharper(vec3(textureGrad(uClouds, at, dx, dy).r), uCloudsIn, uCloudsAt, vec2(8.0, 4.0), at, much).r);
+}
 void main() {
   vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
   if (uBody == 3) {
@@ -145,8 +161,12 @@ void main() {
   float cover = clamp((uRadius - miss) / soft + 0.5, 0.0, 1.0), h = sqrt(max(uRadius * uRadius - miss * miss, 0.0));
   vec3 n = normalize(d * (along - h) - uCentre), g = uGround * n;
   // Where that is on the map. The step from one pixel to the next must not jump where the map's ends meet.
-  vec2 at = vec2(atan(g.y, g.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / 3.1415927), dx = dFdx(at), dy = dFdy(at);
+  vec2 at = onMap(g), dx = dFdx(at), dy = dFdy(at);
   dx.x -= round(dx.x); dy.x -= round(dy.x);
+  // The clouds float a little higher, so they slide across the ground as you move. cAt is the one in front of this spot.
+  float top = uRadius * (1.0 + uFloat);
+  vec2 drift = vec2(uTurn, 0.0), cAt = onMap(uGround * normalize(d * (along - sqrt(max(top * top - miss * miss, 0.0))) - uCentre)) - drift, cx = dFdx(cAt), cy = dFdy(cAt);
+  cx.x -= round(cx.x); cy.x -= round(cy.x);
   // Air glowing past the edge of the globe
   vec3 halo = vec3(0.0);
   if (uBody == 0 && along > 0.0) {
@@ -160,25 +180,19 @@ void main() {
   }
   float sun = dot(n, uSun), face = max(dot(n, -d), 0.0);
   vec3 c = textureGrad(uMap, at, dx, dy).rgb;
-  if (uClose) {
-    vec2 cell = at * vec2(16.0, 8.0), which = min(floor(cell), vec2(15.0, 7.0));
-    vec2 kept = texelFetch(uWhich, ivec2(which), 0).rg;
-    // Far off or at a slant, a pixel covers several of the piece's. The whole picture is smoother there.
-    float step_ = max(length(dx * vec2(16384.0, 8192.0)), length(dy * vec2(16384.0, 8192.0))), show = kept.g * smoothstep(4.0, 1.8, step_);
-    if (show > 0.0) c = mix(c, textureLod(uPieces, vec3(((cell - which) * 1022.0 + 1.0) / 1024.0, floor(kept.r * 255.0 + 0.5)), 0.0).rgb, show);
-  }
+  float much = uClose ? detail(vec2(16.0, 8.0), dx, dy) : 0.0;
+  c = sharper(c, uGroundIn, uGroundAt, vec2(16.0, 8.0), at, much);
   if (uBody == 1) {
     c *= 1.5 * (max(sun, 0.0) * 1.3 + 0.006);
   } else {
+    float near = uClose ? detail(vec2(8.0, 4.0), cx, cy) : 0.0;
     // Which way the Sun is from here, as a step across the map: clouds drop their shadows the other way.
     float round_ = max(length(g.xy), 0.05);
     vec3 s = uGround * uSun, east = vec3(-g.y, g.x, 0.0) / round_, north = cross(g, east);
-    vec2 aside = vec2(dot(s, east) / (6.2831853 * round_), -dot(s, north) / 3.1415927) * 0.006 / max(sun, 0.25);
-    vec2 sky = at + vec2(uTime * 0.00003, 0.0);
-    float cloud = smoothstep(0.10, 0.92, textureGrad(uClouds, sky, dx, dy).r), shade = smoothstep(0.10, 0.92, textureGrad(uClouds, sky + aside, dx, dy).r);
-    // Close in, the picture of the clouds runs out of detail, so roughen their edges with made-up wisps.
-    float fine = smoothstep(0.7, 0.2, max(length(dx) * 2.0, length(dy)) * 1024.0);
-    if (fine > 0.0) { float wisp = (fbm(g * 90.0) - 0.5) * 2.6 * fine; cloud = clamp(cloud + wisp * cloud * (1.0 - cloud) * 2.0, 0.0, 1.0); }
+    vec2 aside = vec2(dot(s, east) / (6.2831853 * round_), -dot(s, north) / 3.1415927) ;
+    float cloud = cloudAt(cAt, cx, cy, near), shade = cloudAt(at - drift + aside * uFloat / max(sun, 0.25), dx, dy, near);
+    // Up close, the side of a cloud that faces the Sun is brighter.
+    float lump = near > 0.0 ? (cloud - cloudAt(cAt + aside * 0.0015, cx, cy, near)) * near : 0.0;
     float sea = smoothstep(1.2, 2.2, c.b / (c.r + 0.002)), day = smoothstep(-0.10, 0.20, sun);
     vec3 look = reflect(d, n);
     float glint = max(dot(look, uSun), 0.0);
@@ -186,8 +200,8 @@ void main() {
     vec3 light = mix(vec3(1.0, 0.74, 0.54), vec3(1.0, 0.98, 0.95), smoothstep(0.0, 0.22, sun)) * ((sun + sqrt(sun * sun + 0.006)) * 0.85 + 0.002);
     c = (c * 1.25 + sea * vec3(0.001, 0.006, 0.014)) * light * (1.0 - 0.55 * shade);
     c += sea * vec3(1.0, 0.90, 0.74) * (pow(glint, 60.0) * 0.12 + pow(glint, 12.0) * 0.05) * (1.0 - shade * 0.8) * day;
-    c = mix(c, vec3(0.88, 0.92, 0.97) * light, cloud * 0.93);
-    float towns = textureGrad(uLights, at, dx, dy).r;
+    c = mix(c, vec3(0.88, 0.92, 0.97) * light * (1.0 + 0.5 * lump), cloud * 0.93);
+    float towns = day < 1.0 ? sharper(vec3(textureGrad(uLights, at, dx, dy).r), uLightsIn, uLightsAt, vec2(16.0, 8.0), at, much).r : 0.0;
     c += vec3(1.0, 0.66, 0.32) * towns * towns * (1.0 - day) * (1.0 - cloud * 0.8) * 1.6;
     // Air, thicker towards the edge
     float air = pow(1.0 - face, 3.6), noon = smoothstep(-0.12, 0.55, sun);

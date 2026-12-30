@@ -1,6 +1,8 @@
 import { turtleFrag, scoutFrag, seaFrag, dust } from './turtle.js';
 import { pointVert, pointFrag, flatVert, bodyFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
 
+import { FLOAT } from './ground.js';
+
 const STAR = 0, DOT = 1, CLOUD = 2;
 
 export class Renderer {
@@ -11,6 +13,7 @@ export class Renderer {
     // Light adds up over many faint points, so it needs more than 8 bits where the browser allows it.
     this.format = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? gl.RGBA16F : gl.RGBA8;
     this.quality = 1;
+    this.shelves = {};
     this.points = this.program(pointVert, pointFrag);
     this.body = this.program(flatVert, bodyFrag);
     this.lines = this.program(lineVert, lineFrag);
@@ -186,29 +189,29 @@ export class Renderer {
     if (core) this.light(at, pixels * 0.3, [1, 1, 1], gain * 2);
   }
 
-  // Room for sharp pieces of the ground
-  shelve(slots, side, across, down) {
-    const { gl } = this, pieces = gl.createTexture(), which = gl.createTexture();
+  // Room for sharp pieces of the ground, clouds or lights
+  shelve(name, slots, side, { across, down }) {
+    const { gl } = this, grey = name !== 'ground', pieces = gl.createTexture(), which = gl.createTexture();
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, pieces);
-    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.SRGB8_ALPHA8, side, side, slots);
+    gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, grey ? gl.R8 : gl.SRGB8_ALPHA8, side, side, slots);
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, v);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     gl.bindTexture(gl.TEXTURE_2D, which);
     gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG8, across, down);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
     gl.bindTexture(gl.TEXTURE_2D, null);
-    this.ground = { pieces, which, table: new Uint8Array(across * down * 2), across, down };
+    this.shelves[name] = { grey, pieces, which, table: new Uint8Array(across * down * 2), across, down };
   }
-  putPiece(slot, image) {
-    const { gl } = this;
-    gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.ground.pieces);
+  putPiece(name, slot, image) {
+    const { gl } = this, { grey, pieces } = this.shelves[name];
+    gl.bindTexture(gl.TEXTURE_2D_ARRAY, pieces);
     gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, slot, image.width, image.height, 1, gl.RGBA, gl.UNSIGNED_BYTE, image);
+    gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, slot, image.width, image.height, 1, grey ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, image);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
     image.close?.();
   }
-  listPieces(held) {
-    const { gl } = this, { which, table, across, down } = this.ground;
+  listPieces(name, held) {
+    const { gl } = this, { which, table, across, down } = this.shelves[name];
     table.fill(0);
     for (const [key, { slot, shown }] of held) { table[key * 2] = slot; table[key * 2 + 1] = shown * 255; }
     gl.bindTexture(gl.TEXTURE_2D, which);
@@ -216,7 +219,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  sphere(kind, { centre, radius, sun, ground, gain, time, maps = [], close }) {
+  sphere(kind, { centre, radius, sun, ground, gain, turn, maps = [], close }) {
     const { gl, w: wide, h: high } = this, { p, u } = this.body;
     // Only touch the part of the screen the sphere can cover.
     const dist = Math.hypot(...centre), reach = radius * (kind === 0 ? 1.16 : 1.02);
@@ -241,19 +244,21 @@ export class Renderer {
     gl.uniform3fv(u.uSun, sun ?? [0, 0, 1]);
     gl.uniformMatrix3fv(u.uGround, false, ground);
     gl.uniform1f(u.uGain, gain);
-    gl.uniform1f(u.uTime, time ?? 0);
+    gl.uniform1f(u.uTurn, turn ?? 0);
     [u.uMap, u.uClouds, u.uLights].forEach((at, i) => {
       gl.uniform1i(at, i);
       gl.activeTexture(gl.TEXTURE0 + i);
       gl.bindTexture(gl.TEXTURE_2D, maps[i] ?? this.none);
     });
     // Kept apart from the others even when unused: two kinds of picture may not share a place.
-    gl.uniform1i(u.uPieces, 3); gl.uniform1i(u.uWhich, 4);
-    gl.uniform1i(u.uClose, close && this.ground ? 1 : 0);
-    if (close && this.ground) {
-      gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.ground.pieces);
-      gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D, this.ground.which);
-    }
+    gl.uniform1i(u.uClose, close ? 1 : 0);
+    gl.uniform1f(u.uFloat, FLOAT);
+    [['ground', u.uGroundIn, u.uGroundAt], ['clouds', u.uCloudsIn, u.uCloudsAt], ['lights', u.uLightsIn, u.uLightsAt]].forEach(([name, pieces, which], i) => {
+      gl.uniform1i(pieces, 3 + i * 2); gl.uniform1i(which, 4 + i * 2);
+      if (!close) return;
+      gl.activeTexture(gl.TEXTURE3 + i * 2); gl.bindTexture(gl.TEXTURE_2D_ARRAY, this.shelves[name]?.pieces ?? null);
+      gl.activeTexture(gl.TEXTURE4 + i * 2); gl.bindTexture(gl.TEXTURE_2D, this.shelves[name]?.which ?? this.none);
+    });
     gl.activeTexture(gl.TEXTURE0);
     this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     gl.disable(gl.SCISSOR_TEST);

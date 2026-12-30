@@ -45,7 +45,7 @@ The catalogues were downloaded from NASA's [HEASARC archive](https://heasarc.gsf
 - The stars inside the two Magellanic Clouds, which are scattered at random around the real position.
 - The faint blue web of far galaxies and the colours at the edge.
 - The glow of the Milky Way across the sky.
-- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's. Up close, the finest wisps of cloud are made up.
+- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's. The clouds float higher and drift faster than real ones, so that you can see it.
 - The distance of about 210 faraway bright stars whose measured distance is too uncertain. They are placed 3,262 light-years out, in the right direction.
 - Galaxies in clusters are pulled together, because their own movement blurs their distances.
 - The turtle.
@@ -82,16 +82,16 @@ node tools/build-telescopes.js
 
 The telescope tables reach two years ahead, or as far as NASA's forecast goes, and the probe tables four. The current ones end in December 2028 for Webb, Roman and Euclid, in June 2028 for TESS, and in December 2030 for the probes. After that the map shows no position for them until this is run again.
 
-To rebuild the pictures of Earth and the Moon (Windows only), save four of the NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg` (the 5400 x 2700 one, from the `earth.jpg` row), `clouds.jpg`, `night.jpg` and `moon.jpg`, then:
+To rebuild the pictures of Earth and the Moon (Windows only), save three of the NASA pictures linked in [data/README.md](data/README.md) in one folder as `ground.jpg` (from the `earth.jpg` row), `clouds.jpg` and `moon.jpg`, then:
 
 ```
 powershell -ExecutionPolicy Bypass -File tools/build-earth.ps1 <folder>
 ```
 
-The sharp pieces of ground in `data/ground` come from a bigger version of the same picture, also linked there (27 MB):
+The sharp pieces for the close view, in `data/ground`, `data/clouds` and `data/lights`, come from four bigger pictures (52 MB). Save them in another folder as `ground.jpg` (from the `ground/` row), `cloudy.jpg`, `clear.jpg` and `night.jpg`, then:
 
 ```
-powershell -ExecutionPolicy Bypass -File tools/build-ground.ps1 <picture>
+powershell -ExecutionPolicy Bypass -File tools/build-ground.ps1 <folder>
 ```
 
 ## How it is made
@@ -105,7 +105,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/camera.js` | The journey: distance, direction and what to look at |
 | `js/sky.js` | Planets, Moon, coordinates and distances |
 | `js/telescopes.js` | Where each space telescope and probe is |
-| `js/ground.js` | Fetches sharp pieces of the ground when you come close |
+| `js/ground.js` | Fetches sharp pieces of ground, cloud and city lights when you come close |
 | `js/finds.js` | The probes, black holes and giant stars |
 | `js/places.js` | The stops, the labels and their words |
 | `js/turtle.js` | You'll have to zoom out and see |
@@ -117,7 +117,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `tools/build-data.js` | Makes the star and galaxy files in `data/` |
 | `tools/build-telescopes.js` | Saves telescope orbits and tables in `data/` |
 | `tools/build-earth.ps1` | Makes the pictures of Earth and the Moon in `data/` |
-| `tools/build-ground.ps1` | Cuts the sharp pieces of ground in `data/ground` |
+| `tools/build-ground.ps1` | Makes the city lights, and the sharp pieces of ground, clouds and lights in `data/` |
 
 ## Licence
 

@@ -1,14 +1,18 @@
 import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
-import { look, depth, sunny, smooth, clamp, mix, LAST } from './camera.js';
+import { look, sunny, smooth, clamp, mix, LAST, TURTLE, EDGE } from './camera.js';
 import { galaxy, web, drawEarth, random } from './shapes.js';
-import { STOPS, LANDMARKS, scaleBar } from './places.js';
+import { STOPS, TURTLE_STOP, LANDMARKS, scaleBar } from './places.js';
+import { HERE, AT_STOPS, AT_TURTLE, AWAY, reply, pusher } from './quips.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)');
 const AU = sky.AU, GOLD = [1.0, 0.80, 0.50], BLUE = [0.42, 0.56, 1.0], AMBER = [1.0, 0.58, 0.20];
-const PITCHES = [0.35, 0.32, 0.42, 0.72, 0.35, 0.62, 0.2];
+const PITCHES = [0.35, 0.32, 0.42, 0.72, 0.35, 0.62, 0.2], pitchAt = i => PITCHES[i] ?? -0.02;
+const FACING = -0.55;
+const stopAt = i => STOPS[i] ?? TURTLE_STOP;
+let first = 0;   // how far out you may go; changes once you have met the turtle
 const LOOKS = {   // width of the dot in pixels, colour
   Mercury: [5, [0.75, 0.70, 0.64]], Venus: [7, [1.0, 0.90, 0.68]], Earth: [7, [0.45, 0.68, 1.0]], Mars: [6, [1.0, 0.48, 0.28]],
   Jupiter: [12, [1.0, 0.82, 0.62]], Saturn: [11, [1.0, 0.86, 0.58]], Uranus: [9, [0.62, 0.92, 0.96]], Neptune: [9, [0.42, 0.56, 1.0]],
@@ -17,8 +21,8 @@ const LOOKS = {   // width of the dot in pixels, colour
 let gl, mesh, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
-let last = 0, clock = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
-let bodies = {}, view, stopShown = -1, spoken = '', roaming = false;
+let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
+let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
 
@@ -105,16 +109,24 @@ function draw(now) {
   const rot = view.rot, origin = view.seen([0, 0, 0]);
   gl.begin(view);
 
+  // What it all rides on
+  const beneath = smooth(0.12, 0.6, -s), alone = 1 - 0.9 * smooth(0, 1, -s);
+  if (beneath > 0) {
+    const there = gl.hatched();
+    if (there === 'yes') gl.turtle({ centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: beneath, time: drift });
+    else if (there === 'no' && first === TURTLE) { first = 0; travel(0); }
+  }
+
   // The far universe
   let k = on(9.4, 10.6);
   if (k > 0) {
-    gl.sphere(2, { centre: origin, radius: 4.62e10 / D, ground: view.rows.flat(), gain: k });
-    gl.dots(mesh.web, { rot, off: origin, scale: 4.55e10 / D, gain: k * 0.7 }, { slab: 0.07, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.03, 0.10] });
+    gl.sphere(2, { centre: origin, radius: EDGE / D, ground: view.rows.flat(), gain: k * (1 + beneath * 2) });
+    gl.dots(mesh.web, { rot, off: origin, scale: 4.55e10 / D, gain: k * 0.7 * alone }, { slab: 0.07, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.03, 0.10] });
   }
   k = on(9.4, 9.9, 10.2, 11.0);
   if (k > 0) gl.dots(mesh.web, { rot, off: origin, scale: 6e9 / D, gain: k * 0.35 }, { slab: 0.12, size: 0.0042, min: 1.1, max: 5, a: [0.30, 0.46, 1.0], b: [0.60, 0.52, 0.95], hole: [0.10, 0.19] });
   k = on(8.6, 9.8);
-  if (k > 0) gl.dots(mesh.quasars, { rot, off: origin, scale: 4.7e10 / D, gain: k * 0.30 }, { size: 0.0030, min: 1.2, max: 6, a: [1.0, 0.86, 0.62], b: [1.0, 0.50, 0.26] });
+  if (k > 0) gl.dots(mesh.quasars, { rot, off: origin, scale: 4.7e10 / D, gain: k * 0.30 * alone }, { size: 0.0030, min: 1.2, max: 6, a: [1.0, 0.86, 0.62], b: [1.0, 0.50, 0.26] });
 
   // Mapped galaxies
   k = on(5.8, 7.1);
@@ -176,7 +188,7 @@ function draw(now) {
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground, gain: ball, time: held || still.matches ? 0 : clock });
+      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground, gain: ball, time: drift });
     }
   }
   gl.finish(fade * (1 - dip));
@@ -212,12 +224,20 @@ function spot(at) {
 }
 function labels() {
   const taken = [], here = $('here'), us = spot(view.log > -4.8 ? [0, 0, 0] : bodies.Earth), solar = view.log < -2.0;
-  const at = solar ? spot(bodies.Earth) : us, showHere = at && earthPixels() < 14 && view.log < 11.5;
+  const at = solar ? spot(bodies.Earth) : us, close = earthPixels() >= 14;
+  const showHere = at && view.log < 13 && (!close || (quip.text !== HERE && s > 5.9));
   here.hidden = !showHere;
   if (showHere) {
-    here.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
-    here.classList.toggle('flip', at[0] > innerWidth - 150);
-    taken.push([at[0] - 14, at[1] - 28, at[0] + 100, at[1] + 10]);
+    if (!quip.box) quip.box = [$('here-text').offsetWidth, $('here-text').offsetHeight];
+    const [w, h] = quip.box;
+    // Up close the Earth is its own marker, so the words sit above it.
+    const y = close ? Math.max(h + 20, at[1] - earthPixels() - 12) : at[1];
+    here.style.transform = `translate(${at[0].toFixed(1)}px, ${y.toFixed(1)}px)`;
+    here.classList.toggle('above', close);
+    // Beside the marker, but never off the screen or under the line of stops.
+    const left = Math.max(8, Math.min(at[0] + (close ? -w / 2 : 8), innerWidth - 56 - w));
+    $('here-text').style.transform = `translateX(${(left - at[0]).toFixed(1)}px)`;
+    taken.push([Math.min(left, at[0] - 14), y - h - 14, Math.max(left + w, at[0] + 14), y + 10]);
   }
   const earth = view.log < -5 ? spot(bodies.Earth) : null;
   for (const e of buttons) {
@@ -259,13 +279,14 @@ function show(entry) {
   $('text').textContent = entry.text;
   requestAnimationFrame(measure);
 }
-const announce = t => { if (t !== spoken) $('say').textContent = spoken = t; };
-const say = entry => announce(`${entry.name}. ${entry.size}. ${entry.text}`);
+const announce = t => { $('say').textContent = t; };
+// A place is read out once, however often the marker has talked in between.
+const say = entry => { if (placed !== entry) { placed = entry; announce(`${entry.name}. ${entry.size}. ${entry.text}`); } };
 function choose(l) {
   chosen = l;
   for (const e of buttons) e.b.setAttribute('aria-pressed', String(e.l === l));
-  show(l ?? STOPS[stopShown]);
-  say(l ?? STOPS[stopShown]);
+  show(l ?? stopAt(stopShown));
+  say(l ?? stopAt(stopShown));
 }
 const railButtons = STOPS.map((stop, i) => {
   const li = document.createElement('li'), b = document.createElement('button'), t = document.createElement('span');
@@ -278,21 +299,57 @@ function panel() {
   if (chosen && (s < chosen.show[0] || s > chosen.show[1])) {
     chosen = null;
     for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
-    show(STOPS[stopShown]);
+    show(stopAt(stopShown));
   }
   const i = Math.round(s);
   if (i !== stopShown) {
     stopShown = i;
     railButtons.forEach((b, k) => k === i ? b.setAttribute('aria-current', 'step') : b.removeAttribute('aria-current'));
     $('home').textContent = i === LAST ? 'See it all again' : 'Take me home';
-    if (!chosen) show(STOPS[i]);
+    if (!chosen) show(stopAt(i));
   }
   // Say where we are on arrival, but not while it wanders by itself.
-  if (!trip && !roaming && Math.abs(target - s) < 0.02 && !chosen) say(STOPS[i]);
-  $('rail').style.setProperty('--at', (s / LAST).toFixed(4));
+  if (!trip && !roaming && Math.abs(target - s) < 0.02 && !chosen) say(stopAt(i));
+  $('rail').style.setProperty('--at', (Math.max(0, s) / LAST).toFixed(4));
   const widest = Math.min(190, innerWidth * 0.4), perPixel = view.D * 2 / view.f / innerHeight, bar = scaleBar(widest * perPixel);
   $('bar').style.width = `${(bar.length / perPixel).toFixed(1)}px`;
   if ($('distance').textContent !== bar.text) $('distance').textContent = bar.text;
+}
+
+// ---- What the marker says
+
+const quip = { text: HERE, until: 0, box: null, rest: 0, told: {}, last: {} };
+const push = pusher();
+let flips = [], way = 0, spin = 0;
+function speak(text) {
+  if (quip.text === text) return;
+  $('here-text').textContent = quip.text = text;
+  quip.until = clock + 3 + text.length * 0.07;
+  quip.box = null;
+}
+// An answer to something you did. It keeps quiet for a while after each kind.
+function answer(kind, wait = 20) {
+  if (clock - (quip.last[kind] ?? -99) < wait) return;
+  quip.last[kind] = clock;
+  speak(reply(kind));
+  if (kind !== 'home') announce(quip.text);   // on the way home, the place is announced instead
+}
+function chat(dt) {
+  if (quip.text !== HERE && clock > quip.until) speak(HERE);
+  spin *= Math.exp(-dt * 0.35);
+  quip.rest = !trip && Math.abs(target - s) < 0.02 && !chosen ? quip.rest + dt : 0;
+  const i = stopShown, n = quip.told[i] ?? 0, lines = AT_STOPS[i] ?? AT_TURTLE;
+  if (!held && !still.matches && quip.text === HERE && n < lines.length && Math.abs(s - i) < 0.1 && quip.rest > (n ? 20 : 6)) {
+    quip.told[i] = n + 1;
+    quip.rest = 0;
+    speak(lines[n]);
+  }
+}
+function tapped(x, y) {
+  const at = view && spot(bodies.Earth), us = view && (view.log < -2 ? at : spot([0, 0, 0]));
+  if (at && earthPixels() >= 14) { if (Math.hypot(x - at[0], y - at[1]) < earthPixels()) answer('poke', 0.5); }
+  else if (us && Math.hypot(x - us[0], y - us[1]) < 22) answer('marker', 0.5);
+  else if (us && s < -0.6 && Math.hypot((x - us[0]) / 2, y - us[1] - 2.8 * EDGE / view.D * gl.px / gl.dpr) < 2.4 * EDGE / view.D * gl.px / gl.dpr) answer('turtle', 0.5);
 }
 
 // ---- Moving about
@@ -301,25 +358,42 @@ function travel(to, quick) {
   if (chosen) {
     chosen = null;
     for (const e of buttons) e.b.setAttribute('aria-pressed', 'false');
-    show(STOPS[stopShown]);
+    show(stopAt(stopShown));
   }
   guided = true;
   roaming = !!quick;
-  if (!roaming && Math.abs(to - s) > 0.1) announce(`Travelling to ${STOPS[to].name}`);
+  if (!roaming && Math.abs(to - s) > 0.1) placed = null, announce(`Travelling to ${stopAt(to).name}`);
   if (still.matches) { trip = { to, jump: true, t: 0 }; return; }
   const far = Math.abs(to - s);
   if (far < 0.01) { trip = null; target = to; return; }
   trip = { from: s, to, t: 0, length: quick ?? clamp(far * 6.5, 4, 38) };
 }
 function zoom(by) {
+  if (by < 0 && trip?.to === TURTLE) return;   // already on the way out
   trip = null;
   roaming = false;
   dip = 0;
-  target = clamp(target + by, 0, LAST);
+  // Going in and out over and over, or pushing against either end
+  const now = Math.sign(by);
+  if (way && now !== way) flips = [...flips.filter(t => clock - t < 8), clock];
+  if (flips.length >= 4) { flips = []; answer('lost'); }
+  way = now;
+  const what = push(by, by < 0 ? target <= first : target >= LAST, clock);
+  if (what === 'out') gl.hatch();
+  if (what === 'through' && first === 0 && gl.hatched() !== 'no') {   // you did insist
+    first = TURTLE;
+    travel(TURTLE);
+    if (!trip.jump) trip.length = 7;
+    return;
+  }
+  if (what) answer(what !== 'through' ? what : first === TURTLE ? 'beyond' : 'out');
+  target = clamp(target + by, first, LAST);
   if (still.matches) s = target;
 }
 function turn(dx, dy) {
   guided = false;
+  spin += Math.abs(dx);
+  if (spin > 9) { spin = 0; answer('dizzy'); }
   yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45);
 }
 function touched() {
@@ -328,16 +402,19 @@ function touched() {
   document.body.classList.remove('idle');
 }
 
+function arrived() { if (trip.home) answer('home', 60); }
+
 function move(dt) {
   if (trip?.jump) {
     trip.t += dt / 0.35;
     if (trip.t >= 1 && s !== trip.to) {
       s = target = trip.to;
-      pitch = PITCHES[s];
+      pitch = pitchAt(s);
       if (s > 5) yaw = sunny(bodies.earthAU);
+      if (s < 0) yaw = FACING;
     }
     dip = trip.t < 1 ? trip.t : Math.max(0, 2 - trip.t);
-    if (trip.t >= 2) { trip = null; dip = 0; }
+    if (trip.t >= 2) { arrived(); trip = null; dip = 0; }
     return;
   }
   if (trip) {
@@ -346,19 +423,20 @@ function move(dt) {
     const e = Math.min(0.3, 2.2 / trip.length), top = 1 / (1 - e), t = trip.t;
     const p = t < e ? top * t * t / 2 / e : t > 1 - e ? 1 - top * (1 - t) ** 2 / 2 / e : top * (t - e / 2);
     s = target = trip.from + (trip.to - trip.from) * p;
-    if (trip.t >= 1) { s = target = trip.to; trip = null; }
+    if (trip.t >= 1) { s = target = trip.to; arrived(); trip = null; }
   } else s += (target - s) * (1 - Math.exp(-dt * 4.5));
 
   if (guided) {
     const i = Math.min(LAST - 1, Math.floor(s));
-    const want = mix(PITCHES[i], PITCHES[i + 1], smooth(0, 1, s - i));
-    pitch += (want - pitch) * (1 - Math.exp(-dt * 1.2));
-    if (s > 5.1) {
-      const goal = sunny(bodies.earthAU), gap = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw));
-      yaw += gap * (1 - Math.exp(-dt * 0.9 * smooth(5.1, 5.6, s)));
+    const want = mix(pitchAt(i), pitchAt(i + 1), smooth(0, 1, s - i));
+    pitch += (want - pitch) * (still.matches ? 1 : 1 - Math.exp(-dt * 1.2));
+    // Face the sunlit side of Earth, or have the turtle swim to the right.
+    if (s > 5.1 || s < 0) {
+      const goal = s < 0 ? FACING : sunny(bodies.earthAU), gap = Math.atan2(Math.sin(goal - yaw), Math.cos(goal - yaw));
+      yaw += gap * (still.matches ? 1 : 1 - Math.exp(-dt * 0.9 * (s < 0 ? smooth(0, 0.3, -s) : smooth(5.1, 5.6, s))));
     }
   }
-  if (!held && !still.matches && !pointers.size) yaw += dt * 0.014 * (guided ? 1 - smooth(5.1, 5.6, s) : 1);
+  if (!held && !still.matches && !pointers.size) yaw += dt * 0.014 * (guided ? (1 - smooth(5.1, 5.6, s)) * (1 - smooth(0, 0.3, -s)) : 1);
 
   // Left alone for a minute, it wanders by itself.
   const alone = (performance.now() - lastTouch) / 1000;
@@ -368,7 +446,7 @@ function move(dt) {
     if (wander > 22) {
       wander = 0;
       const here = Math.round(s);
-      travel(here === LAST ? here - 1 : here === 0 ? 1 : here + (Math.random() < 0.55 ? 1 : -1), 13);
+      travel(here === LAST ? here - 1 : here <= 0 ? here + 1 : here + (Math.random() < 0.55 ? 1 : -1), 13);
     }
   }
 }
@@ -376,11 +454,12 @@ function move(dt) {
 // ---- Input
 
 const pointers = new Map();
-let pinch = 0;
+let pinch = 0, tap = null;
 canvas.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  tap = pointers.size === 1 ? [e.clientX, e.clientY] : null;
   pinch = 0;
   canvas.classList.add('dragging');
 });
@@ -395,6 +474,10 @@ canvas.addEventListener('pointermove', e => {
     if (pinch && d > 1) zoom(Math.log2(d / pinch) * 0.55);
     pinch = d;
   }
+});
+canvas.addEventListener('pointerup', e => {
+  if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 6) tapped(e.clientX, e.clientY);
+  tap = null;
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
   pointers.delete(e.pointerId);
@@ -421,7 +504,7 @@ addEventListener('keydown', e => {
   else if (k === 'ArrowUp') turn(0, 0.06);
   else if (k === 'ArrowDown') turn(0, -0.06);
   else if (k === 'PageDown') travel(Math.min(LAST, heading + 1));
-  else if (k === 'PageUp') travel(Math.max(0, heading - 1));
+  else if (k === 'PageUp') travel(Math.max(first, heading - 1));
   else if (k === 'Escape' && chosen) choose(null);
   else return;
   e.preventDefault();
@@ -429,10 +512,14 @@ addEventListener('keydown', e => {
 for (const type of ['pointerdown', 'pointermove', 'wheel', 'focusin']) addEventListener(type, touched, { passive: true });
 addEventListener('pointerdown', () => { roaming = false; });
 
-$('home').addEventListener('click', () => travel(stopShown === LAST ? 0 : LAST));
+$('home').addEventListener('click', () => {
+  const home = stopShown !== LAST;
+  travel(home ? LAST : 0);
+  if (trip) trip.home = home;
+});
 $('hold').addEventListener('click', () => {
   held = !held;
-  if (held) { trip = null; target = s; }
+  if (held) { trip = null; target = s; answer('hold'); }
   $('hold').textContent = held ? 'Drift' : 'Hold still';
 });
 $('sound').addEventListener('click', () => {
@@ -446,10 +533,15 @@ $('about').addEventListener('click', e => {
   const r = $('about').getBoundingClientRect();
   if (e.target === $('about') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('about').close();
 });
-document.addEventListener('visibilitychange', () => { if (playing) sound.pause(document.hidden); last = 0; });
+const title = document.title;
+document.addEventListener('visibilitychange', () => {
+  if (playing) sound.pause(document.hidden);
+  document.title = document.hidden && running ? AWAY : title;
+  last = 0;
+});
 const setMotion = () => { $('hold').hidden = still.matches; };
 still.addEventListener('change', setMotion);
-addEventListener('resize', measure);
+addEventListener('resize', () => { measure(); quip.box = null; });
 
 // ---- The loop
 
@@ -459,6 +551,7 @@ function frame(t) {
   const real = last ? (t - last) / 1000 : 0.016, dt = Math.min(real, 0.05);
   last = t;
   clock += dt;
+  if (!held && !still.matches) drift += dt;   // stops where it is, so nothing jumps
   fade = Math.min(1, fade + dt / 1.6);
   // If frames keep coming late, draw fewer pixels.
   if (real < 0.2) { slow += real; if (++frames === 90) { if (slow / 90 > 0.024 && gl.quality > 0.5) gl.quality = Math.max(0.5, gl.quality * 0.82); slow = frames = 0; } }
@@ -470,7 +563,8 @@ function frame(t) {
   draw(now);
   labels();
   panel();
-  if (playing) sound.follow(Math.round(s));
+  chat(dt);
+  if (playing) sound.follow(Math.max(0, Math.round(s)));
 }
 function fail(error, words) {
   console.error(error);

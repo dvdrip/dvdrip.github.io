@@ -29,9 +29,9 @@ h1, h2, h3 { font-weight: 400; }
 
 button {
   min-height: 44px;
-  padding: 0 .9rem;
+  padding: 0 1rem;
   border: 1px solid var(--line);
-  border-radius: 3px;
+  border-radius: 4px;
   background: #0b0e14e0;
   color: var(--paper);
   font: inherit;
@@ -42,7 +42,7 @@ button:active { background: #1a1e27; }
 :focus-visible { outline: 2px solid var(--us); outline-offset: 2px; }
 
 #title { position: fixed; top: max(1.25rem, env(safe-area-inset-top)); left: max(1.5rem, env(safe-area-inset-left)); text-shadow: var(--shade); pointer-events: none; }
-#title h1 { font-size: 1.25rem; font-style: italic; }
+#title h1 { font-size: 1.25rem; }
 #title p { color: var(--quiet); }
 
 /* Where you are */
@@ -61,12 +61,12 @@ button:active { background: #1a1e27; }
   inset: -5rem -6rem -9rem -8rem;
   background: radial-gradient(closest-side, #05070bd9 45%, #05070b00);
 }
-#name { font-size: 2.125rem; font-style: italic; line-height: 1.15; }
-#size { margin-top: .25rem; color: var(--us); }
+#name { font-size: 2.25rem; line-height: 1.15; }
+#size { margin-top: .25rem; color: var(--quiet); }
 #text { margin-top: .5rem; text-wrap: pretty; }
 #scale { margin-top: 1rem; color: var(--quiet); font-size: .9375rem; }
 #bar { display: block; height: 7px; border: 1px solid var(--quiet); border-top: 0; }
-#distance { display: block; margin-top: .25rem; }
+#distance { display: block; margin-top: .25rem; font-variant-numeric: lining-nums tabular-nums; }
 
 #tools {
   position: fixed;
@@ -98,7 +98,7 @@ button:active { background: #1a1e27; }
   position: relative;
   display: block;
   width: 100%;
-  min-height: 46px;
+  min-height: 44px;
   padding: 0 1.75rem 0 .5rem;
   border: 0;
   background: none;
@@ -108,7 +108,6 @@ button:active { background: #1a1e27; }
 }
 #stops button::after { content: ""; position: absolute; right: 4px; top: 50%; width: 7px; border-top: 1px solid var(--quiet); }
 #stops button:hover, #stops [aria-current] { color: var(--paper); }
-#stops [aria-current] span { font-style: italic; }
 
 /* Names on the map */
 #labels { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
@@ -129,14 +128,16 @@ button:active { background: #1a1e27; }
 #labels button.flip { padding: 0 1rem 0 .5rem; }
 #labels button::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; border-top: 1px solid currentColor; }
 #labels button.flip::before { left: auto; right: 6px; }
-#labels button:hover, #labels [aria-pressed=true] { color: var(--us); }
+#labels button:hover, #labels [aria-pressed=true] { color: #fff; text-decoration: underline; text-underline-offset: 4px; }
 #labels .gone { opacity: 0; pointer-events: none; }
 #labels .gone:focus-visible { opacity: 1; }
 
 #here { position: fixed; left: 0; top: 0; color: var(--us); text-shadow: var(--shade); pointer-events: none; }
 #here i { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; border: 1.5px solid var(--us); border-radius: 50%; }
-#here span { position: absolute; left: 6px; bottom: 9px; white-space: nowrap; font-style: italic; }
-#here.flip span { left: auto; right: 6px; }
+/* The marker and the dot on the line are the only amber things: amber means you. */
+#here span { position: absolute; left: 0; bottom: 12px; width: max-content; max-width: 12rem; padding: 0 4px; border-radius: 4px; background: #05070bb8; line-height: 1.25; text-wrap: balance; }
+#here.above i { display: none; }
+#here.above span { bottom: 0; text-align: center; }
 
 dialog {
   width: min(38rem, calc(100vw - 2rem));
@@ -150,15 +151,15 @@ dialog {
   color: var(--paper);
 }
 dialog::backdrop { background: #05070bb0; }
-dialog h2 { font-size: 1.625rem; font-style: italic; }
+dialog h2 { font-size: 1.625rem; }
 dialog h2:focus-visible { outline: none; }
-dialog h3 { margin-top: 1.25rem; color: var(--us); font-size: 1rem; }
+dialog h3 { margin-top: 1.5rem; color: var(--quiet); font-size: 1rem; }
 dialog ul { padding-left: 1.1rem; }
 dialog li { margin-top: .25rem; }
 dialog button { margin-top: 1.5rem; }
 
 #broken, .noscript { position: fixed; inset: 0; display: grid; place-content: center; padding: 1.5rem; background: var(--ink); text-align: center; }
-#broken h2 { font-size: 1.625rem; font-style: italic; }
+#broken h2 { font-size: 1.625rem; }
 #broken p { max-width: 32rem; margin-top: .5rem; }
 
 #title, #rail, #tools, #labels, #place { transition: opacity .8s; }

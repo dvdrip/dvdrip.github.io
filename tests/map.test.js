@@ -14,8 +14,14 @@ test('travelling never doubles back', () => {
   for (let s = 0; s < LAST; s += 0.01) assert.ok(depth(s + 0.01) < depth(s), `turned back at ${s}`);
 });
 
+test('past the edge the view keeps growing, without a jump, and then stops', () => {
+  assert.ok(Math.abs(depth(-1e-6) - depth(0)) < 1e-4);
+  for (let s = -1; s < -0.01; s += 0.05) assert.ok(depth(s) > depth(s + 0.05));
+  assert.equal(depth(-1), depth(-3));
+});
+
 test('we stay in the picture all the way, from every side', () => {
-  for (const aspect of [16 / 9, 0.46]) for (let s = 0; s <= LAST; s += 0.02) for (let yaw = 0; yaw < 6.2; yaw += 0.7) for (const pitch of [-1.2, 0.3, 1.2]) {
+  for (const aspect of [16 / 9, 0.46]) for (let s = -1; s <= LAST; s += 0.02) for (let yaw = 0; yaw < 6.2; yaw += 0.7) for (const pitch of [-1.2, 0.3, 1.2]) {
     const v = look({ s, yaw, pitch, aspect }, earth);
     const [x, y, z] = v.seen(v.log > -2 ? [0, 0, 0] : earth);
     assert.ok(z < 0, `behind us at ${s}`);

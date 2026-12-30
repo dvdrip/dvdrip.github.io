@@ -13,9 +13,16 @@ public static class Pictures {
         wrap.SetWrapMode(WrapMode.TileFlipXY);
         g.DrawImage(src, new Rectangle(0, 0, w, h), 0, 0, src.Width, src.Height, GraphicsUnit.Pixel, wrap);
       }
-      if (kind == 1) Each(dst, (r, g, b) => (r * 54 + g * 183 + b * 19) >> 8);
+      if (kind == 1) { Each(dst, (r, g, b) => (r * 54 + g * 183 + b * 19) >> 8); Join(dst, 50); }
       var jpeg = Array.Find(ImageCodecInfo.GetImageEncoders(), c => c.MimeType == "image/jpeg");
       using (var p = new EncoderParameters(1)) { p.Param[0] = new EncoderParameter(Encoder.Quality, quality); dst.Save(to, jpeg, p); }
+    }
+  }
+  // The two ends of the clouds are from different days. Let them run into each other.
+  static void Join(Bitmap b, int wide) {
+    for (int y = 0; y < b.Height; y++) for (int x = 0; x < wide; x++) {
+      double k = 0.5 * (1 - (double)x / wide), p = b.GetPixel(x, y).R, q = b.GetPixel(b.Width - 1 - x, y).R; int l = (int)(p + (q - p) * k), r = (int)(q + (p - q) * k);
+      b.SetPixel(x, y, Color.FromArgb(l, l, l)); b.SetPixel(b.Width - 1 - x, y, Color.FromArgb(r, r, r));
     }
   }
   static void Each(Bitmap b, Func<int, int, int, int> f) {

@@ -106,7 +106,8 @@ uniform float uPx;
 uniform int uBody;        // 0 Earth, 1 Moon, 2 the edge of the observable universe, 3 the Milky Way across our sky
 uniform vec3 uSun;
 uniform mat3 uGround;     // from the screen's axes to ones fixed to the body
-uniform float uGain, uTime;
+uniform float uGain;
+uniform float uTurn;      // how far round the clouds have drifted, in turns
 uniform sampler2D uMap, uClouds, uLights;
 // The ground, clouds and lights up close, in pieces, and for each piece where it is kept and how much of it shows
 uniform highp sampler2DArray uGroundIn, uCloudsIn, uLightsIn;
@@ -162,6 +163,10 @@ void main() {
   // Where that is on the map. The step from one pixel to the next must not jump where the map's ends meet.
   vec2 at = onMap(g), dx = dFdx(at), dy = dFdy(at);
   dx.x -= round(dx.x); dy.x -= round(dy.x);
+  // The clouds float a little higher, so they slide across the ground as you move. cAt is the one in front of this spot.
+  float top = uRadius * (1.0 + uFloat);
+  vec2 drift = vec2(uTurn, 0.0), cAt = onMap(uGround * normalize(d * (along - sqrt(max(top * top - miss * miss, 0.0))) - uCentre)) - drift, cx = dFdx(cAt), cy = dFdy(cAt);
+  cx.x -= round(cx.x); cy.x -= round(cy.x);
   // Air glowing past the edge of the globe
   vec3 halo = vec3(0.0);
   if (uBody == 0 && along > 0.0) {
@@ -180,11 +185,6 @@ void main() {
   if (uBody == 1) {
     c *= 1.5 * (max(sun, 0.0) * 1.3 + 0.006);
   } else {
-    // The clouds float a little higher, so they slide across the ground as you move. cAt is the one in front of this spot.
-    float top = uRadius * (1.0 + uFloat);
-    vec3 gc = uGround * normalize(d * (along - sqrt(max(top * top - miss * miss, 0.0))) - uCentre);
-    vec2 drift = vec2(uTime * 0.00015, 0.0), cAt = onMap(gc) - drift, cx = dFdx(cAt), cy = dFdy(cAt);
-    cx.x -= round(cx.x); cy.x -= round(cy.x);
     float near = uClose ? detail(vec2(8.0, 4.0), cx, cy) : 0.0;
     // Which way the Sun is from here, as a step across the map: clouds drop their shadows the other way.
     float round_ = max(length(g.xy), 0.05);

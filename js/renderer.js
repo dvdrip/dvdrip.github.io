@@ -219,7 +219,7 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  sphere(kind, { centre, radius, sun, ground, gain, time, maps = [], close }) {
+  sphere(kind, { centre, radius, sun, ground, gain, turn, maps = [], close }) {
     const { gl, w: wide, h: high } = this, { p, u } = this.body;
     // Only touch the part of the screen the sphere can cover.
     const dist = Math.hypot(...centre), reach = radius * (kind === 0 ? 1.16 : 1.02);
@@ -244,7 +244,7 @@ export class Renderer {
     gl.uniform3fv(u.uSun, sun ?? [0, 0, 1]);
     gl.uniformMatrix3fv(u.uGround, false, ground);
     gl.uniform1f(u.uGain, gain);
-    gl.uniform1f(u.uTime, time ?? 0);
+    gl.uniform1f(u.uTurn, turn ?? 0);
     [u.uMap, u.uClouds, u.uLights].forEach((at, i) => {
       gl.uniform1i(at, i);
       gl.activeTexture(gl.TEXTURE0 + i);

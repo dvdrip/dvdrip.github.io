@@ -51,12 +51,23 @@ public static class Pieces {
         for (int c = 0; c < 3; c++) v = Math.Min(v, (a[i + c] - b[i + c]) / (255.0 - Math.Min((int)b[i + c], 235)));
         a[i] = a[i + 1] = a[i + 2] = (byte)(255 * Math.Max(0, Math.Min(1, v))); } });
       Write(with, a);
+      // Over snow and ice the two pictures are nearly the same white, so there is nothing to compare. Use the smaller picture there, and a little way round it.
+      var i1 = new byte[a.Length];
+      Parallel.For(0, h, y => { for (int i = y * s, end = i + w * 3; i < end; i += 3)
+        i1[i] = i1[i + 1] = i1[i + 2] = (byte)Math.Max(0, Math.Min(255, (Math.Min(b[i], Math.Min(b[i + 1], b[i + 2])) - 125) * 5)); });
+      byte[] ice; using (var white = new Bitmap(w, h, RGB)) { Write(white, i1); using (var tiny = Sized(white, w / 32, h / 32)) using (var wide = Sized(tiny, w, h)) ice = Read(wide); }
       using (var less = Sized(with, few.Width, few.Height)) using (var soft = Sized(less, w, h)) using (var much = Sized(few, w, h)) {
         byte[] m = Read(soft), g = Read(much);
         Parallel.For(0, h, y => { for (int i = y * s, end = i + w * 3; i < end; i += 3) {
-          double v = g[i + 1] * (a[i] + 14.0) / (m[i] + 14.0);
+          double v = g[i + 1] * Math.Min(2.5, (a[i] + 14.0) / (m[i] + 14.0));
+          v += (g[i + 1] - v) * Math.Min(1, ice[i] / 50.0);
           a[i] = a[i + 1] = a[i + 2] = (byte)Math.Max(0, Math.Min(255, v)); } });
       }
+      // The two ends are from different days. Let them run into each other.
+      const int B = 200;
+      Parallel.For(0, h, y => { for (int x = 0; x < B; x++) {
+        int l = y * s + x * 3, r = y * s + (w - 1 - x) * 3; double k = 0.5 * (1 - (double)x / B), p = a[l], q = a[r];
+        a[l] = a[l + 1] = a[l + 2] = (byte)(p + (q - p) * k); a[r] = a[r + 1] = a[r + 2] = (byte)(q + (p - q) * k); } });
       var o = new Bitmap(w, h, RGB); Write(o, a); return o;
     }
   }

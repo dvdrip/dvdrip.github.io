@@ -2,7 +2,7 @@ import * as sky from './sky.js';
 import * as sound from './sound.js';
 import { Renderer } from './renderer.js';
 import { look, over, sunny, nearer, stand, glide, smooth, clamp, mix, LAST, CLOSEST, TURTLE, EDGE } from './camera.js';
-import { wanted, shelf, SIDE, SETS } from './ground.js';
+import { wanted, shelf, drifted, underClouds, SIDE, SETS } from './ground.js';
 import { pace } from './pace.js';
 import { TELESCOPES, tracker, whereabouts, farOff, KM } from './telescopes.js';
 import { PROBES } from './finds.js';
@@ -93,13 +93,12 @@ function sharpen(dt) {
     looked = clock;
     const phone = Math.min(screen.width, screen.height) < 600 ? 1 : 0;
     const across = [0, 1, 2].map(c => sky.times(bodies.ground.Earth, view.rows[c]));   // the screen's axes, seen from the ground
-    const turned = drift * 0.00015 * 2 * Math.PI, ct = Math.cos(turned), st = Math.sin(turned);   // the clouds have moved on by this much
     const eye = { centre: view.seen(bodies.Earth), radius: sky.EARTH_RADIUS / view.D, sun: view.turn(bodies.Earth.map(v => -v / Math.hypot(...bodies.Earth))),
       wide: innerWidth / innerHeight / view.f, high: 1 / view.f, lift: view.lift };
     for (const [name, set] of Object.entries(SETS)) {
       const list = wanted({ ...eye, set, toGround: n => {
-        const [x, y, z] = [0, 1, 2].map(k => across[0][k] * n[0] + across[1][k] * n[1] + across[2][k] * n[2]);
-        return name === 'clouds' ? [x * ct + y * st, y * ct - x * st, z] : [x, y, z];
+        const at = [0, 1, 2].map(k => across[0][k] * n[0] + across[1][k] * n[1] + across[2][k] * n[2]);
+        return name === 'clouds' ? underClouds(at, drifted(drift)) : at;
       } });
       if (!pieces[name]) {
         if (!list.length) continue;
@@ -266,7 +265,7 @@ function draw(now) {
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, time: drift });
+      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, turn: drifted(drift) });
     }
   }
   const globe = [...view.seen(bodies.Earth), sky.EARTH_RADIUS / D];

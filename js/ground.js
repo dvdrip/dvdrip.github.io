@@ -9,6 +9,12 @@ export const SETS = {
 };
 // How far the clouds float above the ground, in Earth radii. Several times the real height, or you would never see it.
 export const FLOAT = 0.007;
+// How far round they have drifted after some seconds, in turns, and where a spot above the ground is on their map
+export const drifted = seconds => seconds * 0.00015 % 1;
+export function underClouds([x, y, z], turn) {
+  const c = Math.cos(turn * 2 * Math.PI), s = Math.sin(turn * 2 * Math.PI);
+  return [x * c + y * s, y * c - x * s, z];
+}
 
 // Which pieces are in view, nearest the middle of the screen first. centre is the Earth from the camera and sun
 // the way to the Sun, both along the screen's axes. toGround turns those axes into ones fixed to the Earth.

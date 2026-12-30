@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readdir } from 'node:fs/promises';
-import { wanted, pieceAt, shelf, SETS } from '../js/ground.js';
+import { wanted, pieceAt, shelf, drifted, underClouds, SETS } from '../js/ground.js';
 
 const { across: ACROSS, down: DOWN } = SETS.ground;
 const settle = () => new Promise(r => setTimeout(r, 0));
@@ -34,6 +34,14 @@ test('only pieces in view and in daylight are asked for, the middle one first', 
   assert.deepEqual(wanted({ ...view, set: SETS.lights, sun: [0, 0, -1] }), list);
   assert.ok(wanted({ ...view, set: SETS.clouds }).every(k => k < 32));
   assert.deepEqual(wanted({ ...view, centre: [0, 0, 1.5] }), []);
+});
+
+test('clouds drift east: what is above a spot now came from further west', () => {
+  assert.ok(drifted(60) > 0);
+  const a = 0.5, [x, y] = underClouds([Math.cos(a), Math.sin(a), 0], 0.05);
+  // The same as the shader: longitude on the map, less the turn
+  assert.ok(Math.abs(Math.atan2(y, x) / (2 * Math.PI) - (a / (2 * Math.PI) - 0.05)) < 1e-12);
+  assert.ok(drifted(1e6) < 1);
 });
 
 test('the shelf never holds more than it has room for, and drops the one unused longest', async () => {

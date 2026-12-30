@@ -22,7 +22,7 @@ let gl, mesh, named, nearby, orbits, moonPath, orbitHour;
 let s = 0, target = 0, yaw = 1.0, pitch = PITCHES[0];
 let trip = null, chosen = null, guided = true, held = false, playing = false, fade = 0, dip = 0;
 let last = 0, clock = 0, drift = 0, lastTouch = performance.now(), wander = 0, slow = 0, frames = 0, running = true;
-let bodies = {}, view, stopShown = -1, placed = '', roaming = false;
+let bodies = {}, view, stopShown = -1, placed = null, roaming = false;
 
 // ---- Loading
 
@@ -281,7 +281,7 @@ function show(entry) {
 }
 const announce = t => { $('say').textContent = t; };
 // A place is read out once, however often the marker has talked in between.
-const say = entry => { if (placed !== entry.name) { placed = entry.name; announce(`${entry.name}. ${entry.size}. ${entry.text}`); } };
+const say = entry => { if (placed !== entry) { placed = entry; announce(`${entry.name}. ${entry.size}. ${entry.text}`); } };
 function choose(l) {
   chosen = l;
   for (const e of buttons) e.b.setAttribute('aria-pressed', String(e.l === l));
@@ -362,7 +362,7 @@ function travel(to, quick) {
   }
   guided = true;
   roaming = !!quick;
-  if (!roaming && Math.abs(to - s) > 0.1) placed = '', announce(`Travelling to ${stopAt(to).name}`);
+  if (!roaming && Math.abs(to - s) > 0.1) placed = null, announce(`Travelling to ${stopAt(to).name}`);
   if (still.matches) { trip = { to, jump: true, t: 0 }; return; }
   const far = Math.abs(to - s);
   if (far < 0.01) { trip = null; target = to; return; }

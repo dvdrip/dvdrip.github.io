@@ -163,7 +163,7 @@ dialog button { margin-top: 1.5rem; }
 
 #finder p { margin-top: .5rem; color: var(--quiet); }
 /* The way out stays in view however long the list is */
-#finder { scroll-padding-bottom: 5.5rem; }
+#finder { scroll-padding-bottom: 6.5rem; }
 #shut { position: sticky; bottom: -.75rem; background: #0b0e14; box-shadow: 0 0 0 1rem #0b0e14; }
 @media (max-width: 899px) { #shut { width: 100%; } }
 #scopes h3 { margin: 1.5rem 0 .5rem; }

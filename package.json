@@ -2,5 +2,5 @@
   "name": "universe-map",
   "private": true,
   "type": "module",
-  "scripts": { "test": "node --test tests/map.test.js tests/quips.test.js tests/sky.test.js" }
+  "scripts": { "test": "node --test tests/map.test.js tests/pace.test.js tests/quips.test.js tests/sky.test.js" }
 }

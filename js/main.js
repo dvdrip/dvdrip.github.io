@@ -87,7 +87,9 @@ async function pictures(get) {
 }
 // Close to the ground, fetch sharp pieces of it. Without them the whole picture still shows, only softer.
 function sharpen(dt) {
-  if (view.near > 0.02 && !navigator.connection?.saveData) {
+  // How many of a piece's pixels one on the screen covers. Any more than this and none of the detail would show.
+  const covers = (view.D / sky.EARTH_RADIUS - 1) / gl.px * SIDE * ACROSS / (2 * Math.PI);
+  if (view.near > 0 && covers < 3.5 && !navigator.connection?.saveData) {
     if (!pieces) {
       const slots = Math.min(screen.width, screen.height) < 600 ? 14 : 24;   // 4 MB of graphics memory each
       gl.shelve(slots, SIDE, ACROSS, DOWN);

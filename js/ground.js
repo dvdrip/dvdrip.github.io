@@ -30,7 +30,7 @@ export function pieceAt([x, y, z]) {
 // Keeps a fixed number of pieces, and swaps out the one unused for longest. get fetches a piece, put stores it in a slot.
 export function shelf(slots, get, put, atOnce = 4) {
   const held = new Map(), waiting = new Set(), failed = new Map(), ready = [];   // held: piece -> { slot, used, shown }
-  let time = 0;
+  let time = 0, asked = [];
   // Wait after a failure, longer each time, so a slow connection isn't kept busy with the same few pieces.
   const later = key => { const times = (failed.get(key)?.times ?? 0) + 1; failed.set(key, { times, until: time + 20 * 2 ** Math.min(times - 1, 5) }); waiting.delete(key); };
   const free = Array.from({ length: slots }, (_, i) => i);
@@ -38,7 +38,7 @@ export function shelf(slots, get, put, atOnce = 4) {
     held,
     want(list, now) {
       time = now;
-      list = list.slice(0, slots);
+      asked = list = list.slice(0, slots);
       for (const key of list) if (held.has(key)) held.get(key).used = now;
       for (const key of list) {
         if (waiting.size >= atOnce) break;
@@ -54,6 +54,7 @@ export function shelf(slots, get, put, atOnce = 4) {
       if (ready.length) {
         const [key, image] = ready.shift();
         waiting.delete(key);
+        if (!free.length && !asked.includes(key)) { image.close?.(); return false; }   // too late: we have moved on
         let slot = free.pop();
         if (slot === undefined) {
           const [old, was] = [...held].reduce((a, b) => b[1].used < a[1].used ? b : a);

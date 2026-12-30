@@ -41,6 +41,14 @@ test('the shelf never holds more than it has room for, and drops the one unused 
   assert.equal(put.length, 4);
 });
 
+test('a piece that arrives after we have moved on does not push out one in view', async () => {
+  const come = {}, s = shelf(2, key => new Promise(yes => { come[key] = yes; }), () => {});
+  s.want([1, 2], 1); come[1]({}); come[2]({}); await settle(); s.step(1, 1); s.step(1, 1);
+  s.want([1, 9], 2); s.want([1, 2], 3);
+  come[9]({}); await settle(); s.step(1, 3);
+  assert.deepEqual([...s.held.keys()].sort(), [1, 2]);
+});
+
 test('a piece that fails waits from then on, longer each time, and the others get their turn', async () => {
   const asked = [], fail = {};
   const s = shelf(3, key => { asked.push(key); return new Promise((_, no) => { fail[key] = no; }); }, () => {}, 1);

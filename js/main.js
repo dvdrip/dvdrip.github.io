@@ -4,6 +4,7 @@ import { Renderer } from './renderer.js';
 import { look, depth, sunny, smooth, clamp, mix, LAST } from './camera.js';
 import { galaxy, web, drawEarth, random } from './shapes.js';
 import { STOPS, LANDMARKS, scaleBar } from './places.js';
+import { HERE, AT_STOPS, AWAY, reply } from './quips.js';
 
 const $ = id => document.getElementById(id);
 const canvas = $('view'), still = matchMedia('(prefers-reduced-motion: reduce)');
@@ -212,12 +213,19 @@ function spot(at) {
 }
 function labels() {
   const taken = [], here = $('here'), us = spot(view.log > -4.8 ? [0, 0, 0] : bodies.Earth), solar = view.log < -2.0;
-  const at = solar ? spot(bodies.Earth) : us, showHere = at && earthPixels() < 14 && view.log < 11.5;
+  const at = solar ? spot(bodies.Earth) : us, close = earthPixels() >= 14;
+  const showHere = at && view.log < 11.5 && (!close || (quip.text !== HERE && s > 5.9));
   here.hidden = !showHere;
   if (showHere) {
-    here.style.transform = `translate(${at[0].toFixed(1)}px, ${at[1].toFixed(1)}px)`;
-    here.classList.toggle('flip', at[0] > innerWidth - 150);
-    taken.push([at[0] - 14, at[1] - 28, at[0] + 100, at[1] + 10]);
+    if (!quip.box) quip.box = [$('here-text').offsetWidth, $('here-text').offsetHeight];
+    const [w, h] = quip.box, flip = !close && at[0] + w + 56 > innerWidth;
+    // Up close the Earth is its own marker, so the words sit above it.
+    const y = close ? Math.max(h + 20, at[1] - earthPixels() - 12) : at[1];
+    here.style.transform = `translate(${at[0].toFixed(1)}px, ${y.toFixed(1)}px)`;
+    here.classList.toggle('flip', flip);
+    here.classList.toggle('above', close);
+    const left = at[0] - (close ? w / 2 : flip ? w + 6 : 14);
+    taken.push([left, y - h - 10, left + w + 20, y + 10]);
   }
   const earth = view.log < -5 ? spot(bodies.Earth) : null;
   for (const e of buttons) {
@@ -295,6 +303,40 @@ function panel() {
   if ($('distance').textContent !== bar.text) $('distance').textContent = bar.text;
 }
 
+// ---- What the marker says
+
+const quip = { text: HERE, until: 0, box: null, rest: 0, told: STOPS.map(() => 0), last: {} };
+let flips = [], way = 0, push = 0, spin = 0;
+function speak(text) {
+  if (quip.text === text) return;
+  $('here-text').textContent = quip.text = text;
+  quip.until = clock + 3 + text.length * 0.07;
+  quip.box = null;
+}
+// An answer to something you did. It keeps quiet for a while after each kind.
+function answer(kind, wait = 20) {
+  if (clock - (quip.last[kind] ?? -99) < wait) return;
+  quip.last[kind] = clock;
+  speak(reply(kind));
+  $('answer').textContent = quip.text;
+}
+function chat(dt) {
+  if (quip.text !== HERE && clock > quip.until) { speak(HERE); $('answer').textContent = ''; }
+  spin *= Math.exp(-dt * 0.35);
+  quip.rest = !trip && Math.abs(target - s) < 0.02 && !chosen ? quip.rest + dt : 0;
+  const i = stopShown, n = quip.told[i];
+  if (quip.text === HERE && n < AT_STOPS[i].length && Math.abs(s - i) < 0.1 && quip.rest > (n ? 20 : 6)) {
+    quip.told[i]++;
+    quip.rest = 0;
+    speak(AT_STOPS[i][n]);
+  }
+}
+function tapped(x, y) {
+  const at = view && spot(bodies.Earth), us = view && (view.log < -2 ? at : spot([0, 0, 0]));
+  if (at && earthPixels() >= 14) { if (Math.hypot(x - at[0], y - at[1]) < earthPixels()) answer('poke', 0.5); }
+  else if (us && Math.hypot(x - us[0], y - us[1]) < 22) answer('marker', 0.5);
+}
+
 // ---- Moving about
 
 function travel(to, quick) {
@@ -315,11 +357,20 @@ function zoom(by) {
   trip = null;
   roaming = false;
   dip = 0;
+  // Going in and out over and over, or pushing against either end
+  const now = Math.sign(by);
+  if (way && now !== way) flips = [...flips.filter(t => clock - t < 8), clock];
+  if (flips.length >= 4) { flips = []; answer('lost'); }
+  push = (by < 0 ? target <= 0 : target >= LAST) && now === way ? push + Math.abs(by) : 0;
+  way = now;
+  if (push > 0.5) { push = 0; answer(by < 0 ? 'out' : 'close'); }
   target = clamp(target + by, 0, LAST);
   if (still.matches) s = target;
 }
 function turn(dx, dy) {
   guided = false;
+  spin += Math.abs(dx);
+  if (spin > 9) { spin = 0; answer('dizzy'); }
   yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45);
 }
 function touched() {
@@ -327,6 +378,8 @@ function touched() {
   wander = 0;
   document.body.classList.remove('idle');
 }
+
+function arrived() { if (trip.home) answer('home', 60); }
 
 function move(dt) {
   if (trip?.jump) {
@@ -337,7 +390,7 @@ function move(dt) {
       if (s > 5) yaw = sunny(bodies.earthAU);
     }
     dip = trip.t < 1 ? trip.t : Math.max(0, 2 - trip.t);
-    if (trip.t >= 2) { trip = null; dip = 0; }
+    if (trip.t >= 2) { arrived(); trip = null; dip = 0; }
     return;
   }
   if (trip) {
@@ -346,7 +399,7 @@ function move(dt) {
     const e = Math.min(0.3, 2.2 / trip.length), top = 1 / (1 - e), t = trip.t;
     const p = t < e ? top * t * t / 2 / e : t > 1 - e ? 1 - top * (1 - t) ** 2 / 2 / e : top * (t - e / 2);
     s = target = trip.from + (trip.to - trip.from) * p;
-    if (trip.t >= 1) { s = target = trip.to; trip = null; }
+    if (trip.t >= 1) { s = target = trip.to; arrived(); trip = null; }
   } else s += (target - s) * (1 - Math.exp(-dt * 4.5));
 
   if (guided) {
@@ -376,11 +429,12 @@ function move(dt) {
 // ---- Input
 
 const pointers = new Map();
-let pinch = 0;
+let pinch = 0, tap = null;
 canvas.addEventListener('pointerdown', e => {
   if (e.pointerType === 'mouse' && e.button !== 0) return;
   canvas.setPointerCapture(e.pointerId);
   pointers.set(e.pointerId, [e.clientX, e.clientY]);
+  tap = pointers.size === 1 ? [e.clientX, e.clientY] : null;
   pinch = 0;
   canvas.classList.add('dragging');
 });
@@ -395,6 +449,10 @@ canvas.addEventListener('pointermove', e => {
     if (pinch && d > 1) zoom(Math.log2(d / pinch) * 0.55);
     pinch = d;
   }
+});
+canvas.addEventListener('pointerup', e => {
+  if (tap && Math.hypot(e.clientX - tap[0], e.clientY - tap[1]) < 6) tapped(e.clientX, e.clientY);
+  tap = null;
 });
 for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) canvas.addEventListener(type, e => {
   pointers.delete(e.pointerId);
@@ -429,10 +487,14 @@ addEventListener('keydown', e => {
 for (const type of ['pointerdown', 'pointermove', 'wheel', 'focusin']) addEventListener(type, touched, { passive: true });
 addEventListener('pointerdown', () => { roaming = false; });
 
-$('home').addEventListener('click', () => travel(stopShown === LAST ? 0 : LAST));
+$('home').addEventListener('click', () => {
+  const home = stopShown !== LAST;
+  travel(home ? LAST : 0);
+  if (trip) trip.home = home;
+});
 $('hold').addEventListener('click', () => {
   held = !held;
-  if (held) { trip = null; target = s; }
+  if (held) { trip = null; target = s; answer('hold'); }
   $('hold').textContent = held ? 'Drift' : 'Hold still';
 });
 $('sound').addEventListener('click', () => {
@@ -446,10 +508,15 @@ $('about').addEventListener('click', e => {
   const r = $('about').getBoundingClientRect();
   if (e.target === $('about') && (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom)) $('about').close();
 });
-document.addEventListener('visibilitychange', () => { if (playing) sound.pause(document.hidden); last = 0; });
+const title = document.title;
+document.addEventListener('visibilitychange', () => {
+  if (playing) sound.pause(document.hidden);
+  document.title = document.hidden && running ? AWAY : title;
+  last = 0;
+});
 const setMotion = () => { $('hold').hidden = still.matches; };
 still.addEventListener('change', setMotion);
-addEventListener('resize', measure);
+addEventListener('resize', () => { measure(); quip.box = null; });
 
 // ---- The loop
 
@@ -470,6 +537,7 @@ function frame(t) {
   draw(now);
   labels();
   panel();
+  chat(dt);
   if (playing) sound.follow(Math.round(s));
 }
 function fail(error, words) {

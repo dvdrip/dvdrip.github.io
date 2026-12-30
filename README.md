@@ -6,6 +6,8 @@ A quiet map of the universe, from everything we can see down to where you are.
 
 Scroll to drift from the edge of the observable universe to Earth, through our supercluster, the Local Group, the Milky Way, the nearest stars and the Solar System. Press "Take me home" and it does the travelling. Leave it alone for a minute and it wanders by itself.
 
+The "You are here" marker talks a little. Linger at a stop, poke the Earth, spin the view or keep scrolling past the end and it will have something to say.
+
 ## Controls
 
 | | |
@@ -76,6 +78,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/camera.js` | The journey: distance, direction and what to look at |
 | `js/sky.js` | Planets, Moon, coordinates and distances |
 | `js/places.js` | The stops, the labels and their words |
+| `js/quips.js` | What the marker says |
 | `js/shapes.js` | The Milky Way, the far web and Earth's surface map |
 | `js/shaders.js`, `js/renderer.js` | WebGL |
 | `js/sound.js` | The sound |

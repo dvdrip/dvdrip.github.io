@@ -4,7 +4,7 @@ import { ARMS, onArm, inGalaxy, fromSun } from './shapes.js';
 
 export const STOPS = [
   { name: 'Observable universe', size: '93 billion light-years across',
-    text: 'Everything whose light has had time to reach us. The gold points are real quasars, the bright hearts of far galaxies; they form a bow tie because that is where telescopes have looked. We are in the middle only because we see equally far every way.' },
+    text: 'Everything whose light has had time to reach us. The gold points are real quasars, the bright hearts of far galaxies. They make a bow tie because that is where telescopes have looked. We are in the middle only because we see equally far every way.' },
   { name: 'Laniakea', size: 'About 520 million light-years across',
     text: 'Our supercluster, tinted amber: roughly 100,000 galaxies, us among them near one edge. Every point is a real galaxy or quasar. The two empty wedges are where our own Milky Way blocks the view.' },
   { name: 'Local Group', size: 'About 10 million light-years across',
@@ -33,7 +33,7 @@ export const LANDMARKS = [
     text: 'The first quasar ever identified, and the brightest in our sky. A good amateur telescope can pick it out.' },
 
   { id: 'shapley', name: 'Shapley Supercluster', show: [0.62, 1.35], at: gal(312, 30.7, 650 * MLY), size: 'About 650 million light-years away',
-    text: 'The greatest pile-up of galaxies in our part of the universe.' },
+    text: 'The biggest crowd of galaxies in our part of the universe.' },
   { id: 'attractor', name: 'Great Attractor', show: [0.75, 1.5], at: gal(325.3, -7.2, 215 * MLY), size: 'Roughly 200 million light-years away',
     text: 'The region our whole supercluster is drifting towards. It is hard to study, because it lies behind the dust of the Milky Way.' },
   { id: 'coma', name: 'Coma Cluster', show: [0.75, 1.45], at: gal(58.1, 88, 325 * MLY), size: 'About 320 million light-years away',

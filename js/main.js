@@ -363,6 +363,7 @@ function travel(to, quick) {
   trip = { from: s, to, t: 0, length: quick ?? clamp(far * 6.5, 4, 38) };
 }
 function zoom(by) {
+  if (by < 0 && trip?.to === TURTLE) return;   // already on the way out
   trip = null;
   roaming = false;
   dip = 0;

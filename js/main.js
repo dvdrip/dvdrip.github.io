@@ -721,6 +721,7 @@ document.addEventListener('visibilitychange', () => {
 const setMotion = () => { $('hold').hidden = still.matches; };
 still.addEventListener('change', setMotion);
 addEventListener('resize', () => { measure(); quip.box = null; });
+document.fonts.addEventListener('loadingdone', () => { measure(); quip.box = null; for (const e of buttons) e.w = 0; });   // names change width with the font
 
 // ---- The loop
 

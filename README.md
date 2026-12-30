@@ -113,7 +113,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 
 ## Licence
 
-The code is [MIT](LICENSE). The files in `data/` are not: the star data is ESA's, under a licence that asks for credit and doesn't allow commercial use, and the pictures are NASA's. [data/README.md](data/README.md) lists the source, terms and changes for each file.
+The code is [MIT](LICENSE). The files in `data/` are not: the star data is ESA's, under a licence that asks for credit and doesn't allow commercial use, and the pictures are NASA's. [data/README.md](data/README.md) lists the source, terms and changes for each file. The font is [Jost](https://indestructibletype.com/Jost.html), under the [SIL Open Font License](fonts/OFL.txt).
 
 ## Publishing
 

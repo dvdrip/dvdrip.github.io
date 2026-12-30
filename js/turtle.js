@@ -26,7 +26,7 @@ void main() {
   float a = gasp(d * 2.6 + 1.4 * gasp(d * 2.0 + drift) + drift), b = gasp(d * 3.4 + 11.0 - drift);
   vec3 c = mix(vec3(0.010, 0.030, 0.100), vec3(0.030, 0.150, 0.260), smoothstep(0.35, 0.75, a));
   c += vec3(0.20, 0.05, 0.20) * smoothstep(0.48, 0.78, b) + vec3(0.30, 0.10, 0.06) * smoothstep(0.62, 0.85, a * 0.5 + b * 0.5);
-  o = vec4(c * (0.25 + a) * smoothstep(1.7, 0.2, length(vAt)) * 0.42 * uGain, 0.0);
+  o = vec4(c * (0.25 + a) * smoothstep(1.3, 0.1, length(vAt)) * 0.42 * uGain, 0.0);
 }`;
 
 export const turtleFrag = `${HEAD}
@@ -182,10 +182,11 @@ void main() {
   if (h3.x > -0.6 && !plate) {
     vec3 at = vec3(h3.x, abs(h3.y), h3.z) - vec3(0.36, 0.515, 0.085);
     float eye = length(at * vec3(1.0, 0.8, 1.15)), shut = smoothstep(0.985, 0.995, sin(uTime * 0.7));
-    float lid = smoothstep(0.235, 0.19, eye), ball = smoothstep(0.165, 0.150, eye) * (1.0 - shut);
+    float lid = smoothstep(0.235, 0.19, eye) * (1.0 - shut), ball = smoothstep(0.165, 0.150, eye) * (1.0 - shut);
     lit = mix(lit, vec3(0.012, 0.016, 0.045) + vec3(0.10, 0.20, 0.38) * smoothstep(0.03, 0.0, abs(eye - 0.20)), lid);
     lit = mix(lit, mix(vec3(0.42, 0.17, 0.04), vec3(0.004), smoothstep(0.135, 0.095, eye)), ball);
     lit += vec3(1.0, 0.95, 0.9) * ball * smoothstep(0.040, 0.018, length(at - vec3(0.035, 0.0, 0.055))) * 2.0;
+    lit *= 1.0 - 0.8 * shut * smoothstep(0.17, 0.14, eye) * smoothstep(max(0.024, px), 0.0, abs(at.z + 0.03 - at.x * at.x * 1.5));
     float smile = -0.20 + 0.10 * smoothstep(0.9, 0.0, h3.x) * 1.2 - 0.05 * h3.x;
     if (h3.x > 0.10) lit *= 1.0 - 0.8 * smoothstep(max(0.026, px), 0.0, abs(h3.z - smile));
   }

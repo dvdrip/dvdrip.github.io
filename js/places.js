@@ -20,7 +20,7 @@ export const STOPS = [
 ];
 
 // Not on the list of stops. You have to keep going.
-export const TURTLE_STOP = { name: 'Turtle', size: 'About 460 billion light-years, nose to tail',
+export const TURTLE_STOP = { name: 'Turtle', size: 'About 480 billion light-years, nose to tail',
   text: 'It has been carrying the universe this whole time and never once complained. We made this one up, as far as anyone knows.' };
 
 const MLY = 1e6, gal = (l, b, d) => polar(l, b, d);

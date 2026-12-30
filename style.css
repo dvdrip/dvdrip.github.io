@@ -164,7 +164,7 @@ dialog button { margin-top: 1.5rem; }
 #title, #rail, #tools, #labels, #place { transition: opacity .8s; }
 .idle #title, .idle #rail, .idle #tools, .idle #labels { opacity: 0; transition-duration: 4s; }
 .idle #place { opacity: .75; transition-duration: 4s; }
-.idle #rail:focus-within, .idle #tools:focus-within, .idle #labels:focus-within { opacity: 1; }
+.idle #rail:has(:focus-visible), .idle #tools:has(:focus-visible), .idle #labels:has(:focus-visible) { opacity: 1; }
 .idle #rail button, .idle #tools button, .idle #labels button { pointer-events: none; }   /* the first tap only wakes it */
 .idle #view { cursor: none; }
 .loading #rail, .loading #tools, .loading #labels, .loading #scale { visibility: hidden; }
@@ -197,7 +197,7 @@ dialog button { margin-top: 1.5rem; }
 
 /* Very small, or zoomed a long way in */
 @media (max-width: 480px) and (max-height: 500px) {
-  #title { display: none; }
+  #title, #size { display: none; }
   #tools { flex-wrap: wrap; right: 3.5rem; }
   #tools button { padding: 0 .5rem; font-size: .875rem; }
   #place { width: calc(100vw - 4.5rem); bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 96px + .25rem); }

@@ -409,7 +409,9 @@ addEventListener('wheel', e => {
   zoom(clamp(-e.deltaY * lines, -240, 240) * (e.ctrlKey ? 0.006 : 0.0011));
 }, { passive: false });
 addEventListener('keydown', e => {
+  const heading = Math.round(trip && !roaming ? trip.to : s);
   touched();
+  roaming = false;
   if ($('about').open || e.ctrlKey || e.metaKey || e.altKey || !gl) return;
   const k = e.key;
   if (k === '+' || k === '=') zoom(0.12);
@@ -418,13 +420,14 @@ addEventListener('keydown', e => {
   else if (k === 'ArrowRight') turn(-0.08, 0);
   else if (k === 'ArrowUp') turn(0, 0.06);
   else if (k === 'ArrowDown') turn(0, -0.06);
-  else if (k === 'PageDown') travel(Math.min(LAST, Math.round(trip?.to ?? target) + 1));
-  else if (k === 'PageUp') travel(Math.max(0, Math.round(trip?.to ?? target) - 1));
+  else if (k === 'PageDown') travel(Math.min(LAST, heading + 1));
+  else if (k === 'PageUp') travel(Math.max(0, heading - 1));
   else if (k === 'Escape' && chosen) choose(null);
   else return;
   e.preventDefault();
 });
 for (const type of ['pointerdown', 'pointermove', 'wheel', 'focusin']) addEventListener(type, touched, { passive: true });
+addEventListener('pointerdown', () => { roaming = false; });
 
 $('home').addEventListener('click', () => travel(stopShown === LAST ? 0 : LAST));
 $('hold').addEventListener('click', () => {

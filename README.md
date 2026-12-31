@@ -45,7 +45,7 @@ The catalogues were downloaded from NASA's [HEASARC archive](https://heasarc.gsf
 - The stars inside the two Magellanic Clouds, which are scattered at random around the real position.
 - The faint blue web of far galaxies and the colours at the edge.
 - The glow of the Milky Way across the sky.
-- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's. The clouds float higher and drift faster than real ones, so that you can see it.
+- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's. The clouds float higher, stand taller and drift faster than real ones, so that you can see it. Their puffy shapes are made up.
 - The distance of about 210 faraway bright stars whose measured distance is too uncertain. They are placed 3,262 light-years out, in the right direction.
 - Galaxies in clusters are pulled together, because their own movement blurs their distances.
 - The turtle.
@@ -106,6 +106,7 @@ Plain HTML, CSS and JavaScript with no libraries. The map is drawn with WebGL 2,
 | `js/sky.js` | Planets, Moon, coordinates and distances |
 | `js/telescopes.js` | Where each space telescope and probe is |
 | `js/ground.js` | Fetches sharp pieces of ground, cloud and city lights when you come close |
+| `js/puffs.js` | Makes the rounded lumps that give the clouds their shape |
 | `js/finds.js` | The probes, black holes and giant stars |
 | `js/places.js` | The stops, the labels and their words |
 | `js/turtle.js` | You'll have to zoom out and see |

@@ -8,7 +8,7 @@ export const SETS = {
   lights: { across: 16, down: 8, sun: [-1, 0.12], slots: [24, 24] },
 };
 // How far the clouds float above the ground, in Earth radii. Several times the real height, or you would never see it.
-export const FLOAT = 0.007;
+export const FLOAT = 0.007, DEEP = 0.013;   // and how tall they stand
 // How far round they have drifted after some seconds, in turns, and where a spot above the ground is on their map
 export const drifted = seconds => seconds * 0.0003 % 1;
 export function underClouds([x, y, z], turn) {

@@ -10,7 +10,7 @@
   <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; img-src 'self'; font-src 'self'; connect-src 'self' https://celestrak.org/NORAD/elements/gp.php; base-uri 'none'; form-action 'none'">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
   <link rel="preload" href="fonts/Jost.ttf" as="font" type="font/ttf" crossorigin>
-  <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style.css?v=2">
   <script defer src="js/start.js"></script>
 </head>
 <body class="loading">
@@ -30,6 +30,7 @@
       <p id="size"></p>
       <p id="text">Loading the universe. It’s mostly empty, so this won’t take long.</p>
       <div id="scale" aria-hidden="true"><i id="bar"></i><span id="distance"></span></div>
+      <button id="read" type="button" hidden>Read more</button>
     </section>
 
     <div id="labels" role="group" aria-label="Things to look at here"></div>

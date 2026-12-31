@@ -381,6 +381,15 @@ function show(entry) {
   $('text').textContent = entry.text;
   requestAnimationFrame(measure);
 }
+// Small screens keep the description folded away until you ask. The saved copy of an older page has no button, so it shows it all.
+function fold(brief) {
+  if (!$('read')) return;
+  $('place').classList.toggle('brief', brief);
+  $('read').textContent = brief ? 'Read more' : 'Read less';
+  $('read').hidden = false;
+}
+fold(true);
+$('read')?.addEventListener('click', () => { fold(!$('place').classList.contains('brief')); measure(); });
 const announce = t => { $('say').textContent = t; };
 // A place is read out once, however often the marker has talked in between.
 const say = entry => { if (placed !== entry) { placed = entry; announce(`${entry.name}. ${entry.size}. ${entry.text}`); } };
@@ -434,6 +443,7 @@ function find(l) {
   if (!at) return;
   l.size = nowAt(l);
   let goal = LAST;
+  fold(true);   // so the words cannot cover what you came to see
   if (!l.low) {
     mark(l); measure();   // the panel's new size decides how much room there is
     l.stand = stand({ at, far: Math.hypot(...at.map((v, i) => v - (l.scope ? bodies.Earth[i] : 0))), label: l.name.length * 8 + 30,

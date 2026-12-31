@@ -304,6 +304,62 @@ void main() {
   o = vec4(c.rgb, 1.0) * c.a * body;
 }`;
 
+// The aurora: thin glowing curtains in a ring around each magnetic pole, on the night side. Drawn small, then added on top.
+export const auroraFrag = `#version 300 es
+precision highp float;
+in vec2 vAt;
+uniform vec2 uProj;
+uniform float uLift, uRadius, uPx, uGain, uTime;
+uniform vec3 uCentre, uSun;
+uniform mat3 uGround;
+out vec4 o;
+${NOISE}
+const float LOW = 1.016, HIGH = 1.062;   // taller than the real one, like the clouds
+float hump(float x) { return exp(-x * x); }
+const vec3 POLE = vec3(0.0481, -0.1543, 0.9869);   // the magnetic pole, in the north of Canada
+void main() {
+  vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
+  float along = dot(uCentre, d), miss = length(uCentre - along * d) / uRadius;
+  if (along < 0.0 || miss > HIGH) discard;
+  float reach = sqrt(HIGH * HIGH - miss * miss);
+  // From where the line of sight comes in, down to the bottom of the curtains, or past the edge of the globe and out again
+  float t0 = along / uRadius - reach, t1 = along / uRadius + (miss < LOW ? -sqrt(LOW * LOW - miss * miss) : reach);
+  // What hangs behind the globe comes into view over a couple of pixels, so its edge is smooth.
+  float behind = smoothstep(1.0, 1.0 + 2.5 * along / uPx / uRadius, miss);
+  if (behind > 0.0) t1 = along / uRadius + reach;
+  vec3 a = uGround * (d * t0 - uCentre / uRadius), b = uGround * (d * t1 - uCentre / uRadius), m = (a + b) * 0.5, sun = uGround * uSun;
+  float most = max(abs(dot(normalize(m), POLE)), max(abs(dot(normalize(a), POLE)), abs(dot(normalize(b), POLE))));
+  if (most < 0.80 || min(dot(a, sun), min(dot(b, sun), dot(m, sun))) > 0.05) discard;   // most of the globe has none
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), stride = (t1 - t0) / 12.0;
+  vec3 sum = vec3(0.0);
+  for (int i = 0; i < 12; i++) {
+    float f = (float(i) + 0.25 + 0.5 * grain) / 12.0;
+    vec3 p = mix(a, b, f);
+    float r = length(p), h = (r - LOW) / (HIGH - LOW);
+    vec3 g = p / r;
+    float side = dot(g, POLE), off = acos(min(abs(side), 1.0)), dark = smoothstep(0.02, -0.22, dot(g, sun));
+    if (off < 0.16 || off > 0.62 || h < 0.0 || dark <= 0.0) continue;
+    vec3 round_ = normalize(g - POLE * side) + side;   // where around the ring this is
+    // The ring sags towards midnight, and folds drift along it.
+    float from = off - 0.36 - 0.05 * dark - 0.13 * (noise(round_ * 2.6 + vec3(0.0, 0.0, uTime * 0.030)) - 0.5);
+    if (from < -0.13 || from > 0.17) continue;
+    from -= 0.045 * (noise(round_ * 9.0 - vec3(uTime * 0.06, 0.0, 0.0)) - 0.5);
+    float patchy = smoothstep(0.25, 0.70, noise(round_ * 3.7 + vec3(uTime * 0.045, 5.0, 0.0)));
+    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-h * 4.5) * smoothstep(0.0, 0.06, h), c = green * hump((from - 0.02) / 0.05) * smoothstep(0.16, 0.30, off) * 0.10;
+    // Two curtains, one inside the other. The fine rays are only worth working out where one hangs.
+    float wide = max(0.0065, stride * 0.55), room = wide * 2.6 + 0.006;
+    if (abs(from) < room || abs(from - 0.055) < room) {
+      from -= 0.012 * (noise(round_ * 34.0 + vec3(uTime * 0.12)) - 0.5);
+      float w = from / wide, w2 = (from - 0.055) / wide, sheet = (hump(w) + 0.5 * hump(w2)) * 0.010 / wide;
+      float rays = 0.25 + 1.5 * noise(round_ * 55.0 + vec3(0.0, uTime * 0.35, 0.0)) * noise(round_ * 150.0 - vec3(uTime * 0.5, 0.0, 0.0));
+      vec3 red = vec3(0.50, 0.12, 0.62) * hump((h - 0.45) / 0.26) * 0.22;
+      c += (green + red) * sheet * rays * 1.3;
+    }
+    sum += c * (0.15 + 0.85 * patchy) * dark * (behind > 0.0 && f > 0.5 ? behind : 1.0);
+  }
+  o = vec4(sum * stride * 26.0 * uGain, 0.0);
+}`;
+
 export const lineVert = `#version 300 es
 precision highp float;
 layout(location=0) in vec3 aPos;

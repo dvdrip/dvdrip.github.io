@@ -268,7 +268,11 @@ function draw(now) {
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, turn: drifted(drift) });
+      else {
+        const place = { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, turn: drifted(drift) };
+        gl.sphere(p.kind, place);
+        if (p.kind === 0) gl.aurora(place, drift);
+      }
     }
   }
   const globe = [...view.seen(bodies.Earth), sky.EARTH_RADIUS / D];
@@ -600,13 +604,13 @@ function zoom(by) {
   if (still.matches) s = target;
 }
 const grip = () => mix(1, 0.16, view?.near ?? 0);   // near the ground, a small turn goes a long way
-function turn(dx, dy) {
+function turn(dx, dy, now = still.matches) {
   guided = false;
   following = found = null;
   spin += Math.abs(dx);
   if (spin > 9) { spin = 0; answer('dizzy'); }
   dx *= grip(); dy *= grip();
-  if (still.matches) { yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45); }
+  if (now) { yaw -= dx; pitch = clamp(pitch + dy, -1.45, 1.45); }
   else { swing[0] += dx; swing[1] += dy; }   // spread over the next few frames
 }
 function touched() {
@@ -618,7 +622,7 @@ function touched() {
 function arrived() { if (trip.home) answer('home', 60); }
 
 function move(dt) {
-  const k = 1 - Math.exp(-dt * (pointers.size ? 28 : 7)), [dx, dy] = swing;
+  const k = 1 - Math.exp(-dt * 7), [dx, dy] = swing;
   yaw -= dx * k; pitch = clamp(pitch + dy * k, -1.45, 1.45);
   swing = [dx * (1 - k), dy * (1 - k)];
   const from = s;
@@ -692,7 +696,7 @@ canvas.addEventListener('pointermove', e => {
   const dx = e.clientX - p[0], dy = e.clientY - p[1];
   p[0] = e.clientX; p[1] = e.clientY;
   if (pointers.size === 1) {
-    turn(dx * 0.005, dy * 0.005);
+    turn(dx * 0.005, dy * 0.005, true);   // straight away, so it stays with the hand
     // How fast the hand is going, over the last few moves
     const gone = Math.max(1, e.timeStamp - moved), w = Math.min(1, gone / 50);
     fling = [fling[0] * (1 - w) + dx * 0.005 / gone * w, fling[1] * (1 - w) + dy * 0.005 / gone * w];

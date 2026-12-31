@@ -45,7 +45,7 @@ The catalogues were downloaded from NASA's [HEASARC archive](https://heasarc.gsf
 - The stars inside the two Magellanic Clouds, which are scattered at random around the real position.
 - The faint blue web of far galaxies and the colours at the edge.
 - The glow of the Milky Way across the sky.
-- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's. The clouds float higher, stand taller and drift faster than real ones, so that you can see it. Their puffy shapes are made up.
+- Earth's weather. The clouds, land and city lights are real pictures from different days, not today's. The clouds float higher, stand taller and drift faster than real ones, so that you can see it. Their puffy shapes are made up. So is the aurora: it glows where one often does, but it isn't tonight's.
 - The distance of about 210 faraway bright stars whose measured distance is too uncertain. They are placed 3,262 light-years out, in the right direction.
 - Galaxies in clusters are pulled together, because their own movement blurs their distances.
 - The turtle.

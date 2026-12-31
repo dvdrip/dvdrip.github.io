@@ -1,5 +1,5 @@
 import { turtleFrag, scoutFrag, seaFrag, dust } from './turtle.js';
-import { pointVert, pointFrag, flatVert, bodyFrag, cloudFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
+import { pointVert, pointFrag, flatVert, bodyFrag, cloudFrag, auroraFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
 
 import { FLOAT, DEEP } from './ground.js';
 import { puffs, PUFFS } from './puffs.js';
@@ -18,6 +18,7 @@ export class Renderer {
     this.points = this.program(pointVert, pointFrag);
     this.body = this.program(flatVert, bodyFrag);
     this.puffy = this.program(flatVert, cloudFrag);
+    this.lights = this.program(flatVert, auroraFrag);
     this.lines = this.program(lineVert, lineFrag);
     this.post = this.program(flatVert, postFrag);
     this.add = this.program(flatVert, addFrag);
@@ -143,12 +144,15 @@ export class Renderer {
   }
   // Wide, blurry things are drawn a third of the size and stretched, which costs a ninth as much.
   soft(paint) {
-    const { gl } = this;
     this.third(paint);
+    this.addUp(this.softImage);
+  }
+  addUp(image) {
+    const { gl } = this;
     gl.useProgram(this.add.p);
     gl.blendFunc(gl.ONE, gl.ONE);
     gl.activeTexture(gl.TEXTURE0);
-    gl.bindTexture(gl.TEXTURE_2D, this.softImage);
+    gl.bindTexture(gl.TEXTURE_2D, image);
     gl.uniform1i(this.add.u.uImage, 0);
     this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     gl.bindTexture(gl.TEXTURE_2D, null);
@@ -248,6 +252,25 @@ export class Renderer {
     }
     this.ball(this.body, kind, place, puffy ? DEEP : 0);
     if (puffy) { gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); }
+  }
+  aurora({ centre, radius, sun, ground, gain }, seconds) {
+    const { gl } = this, { p, u } = this.lights, big = (radius * this.px / this.dpr / Math.hypot(...centre) - 40) / 80;
+    if (big <= 0) return;   // too far off to see it
+    this.smaller(this.less, this.puffBuffer, () => {
+      gl.useProgram(p);
+      gl.blendFunc(gl.ONE, gl.ONE);
+      gl.uniform2fv(u.uProj, this.proj);
+      gl.uniform1f(u.uLift, this.view.lift);
+      gl.uniform3fv(u.uCentre, centre);
+      gl.uniform1f(u.uRadius, radius);
+      gl.uniform3fv(u.uSun, sun);
+      gl.uniformMatrix3fv(u.uGround, false, ground);
+      gl.uniform1f(u.uPx, this.px);
+      gl.uniform1f(u.uGain, gain * Math.min(1, big));
+      gl.uniform1f(u.uTime, seconds);
+      this.run({ vao: this.blank }, gl.TRIANGLES, 3);
+    });
+    this.addUp(this.puffImage);
   }
   ball({ p, u }, kind, { centre, radius, sun, ground, gain, turn, maps = [], close }, deep) {
     const { gl, w: wide, h: high } = this;

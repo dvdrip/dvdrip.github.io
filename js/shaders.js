@@ -327,22 +327,31 @@ void main() {
   vec3 a = uGround * (d * t0 - uCentre / uRadius), b = uGround * (d * t1 - uCentre / uRadius), m = (a + b) * 0.5, sun = uGround * uSun;
   float most = max(abs(dot(normalize(m), POLE)), max(abs(dot(normalize(a), POLE)), abs(dot(normalize(b), POLE))));
   if (most < 0.80 || min(dot(a, sun), min(dot(b, sun), dot(m, sun))) > 0.05) discard;   // most of the globe has none
-  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), stride = (t1 - t0) / 14.0;
+  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), stride = (t1 - t0) / 12.0;
   vec3 sum = vec3(0.0);
-  for (int i = 0; i < 14; i++) {
-    vec3 p = mix(a, b, (float(i) + 0.25 + 0.5 * grain) / 14.0);
+  for (int i = 0; i < 12; i++) {
+    vec3 p = mix(a, b, (float(i) + 0.25 + 0.5 * grain) / 12.0);
     float r = length(p), h = (r - LOW) / (HIGH - LOW);
     vec3 g = p / r;
     float side = dot(g, POLE), off = acos(min(abs(side), 1.0)), dark = smoothstep(0.02, -0.22, dot(g, sun));
-    if (off > 0.62 || h < 0.0 || dark <= 0.0) continue;
+    if (off < 0.16 || off > 0.62 || h < 0.0 || dark <= 0.0) continue;
     vec3 round_ = normalize(g - POLE * side) + side;   // where around the ring this is
     // The ring sags towards midnight, and folds drift along it.
-    float ring = 0.36 + 0.05 * dark + 0.13 * (noise(round_ * 2.6 + vec3(0.0, 0.0, uTime * 0.030)) - 0.5) + 0.045 * (noise(round_ * 9.0 - vec3(uTime * 0.06, 0.0, 0.0)) - 0.5) + 0.012 * (noise(round_ * 34.0 + vec3(uTime * 0.12)) - 0.5);
-    float wide = max(0.0065, stride * 0.55), w = (off - ring) / wide, w2 = (off - ring - 0.055) / wide;
-    float sheet = (exp(-w * w) + 0.5 * exp(-w2 * w2)) * 0.010 / wide, glow = exp(-pow((off - ring - 0.02) / 0.05, 2.0)) * smoothstep(0.14, 0.30, off);
-    float rays = 0.25 + 1.5 * noise(round_ * 55.0 + vec3(0.0, uTime * 0.35, 0.0)) * noise(round_ * 150.0 - vec3(uTime * 0.5, 0.0, 0.0)), patchy = smoothstep(0.25, 0.70, noise(round_ * 3.7 + vec3(uTime * 0.045, 5.0, 0.0)));
-    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-h * 4.5) * smoothstep(0.0, 0.06, h), red = vec3(0.50, 0.12, 0.62) * exp(-pow((h - 0.45) / 0.26, 2.0)) * 0.22;
-    sum += ((green + red) * sheet * rays * 1.3 + green * glow * 0.10) * (0.15 + 0.85 * patchy) * dark;
+    float from = off - 0.36 - 0.05 * dark - 0.13 * (noise(round_ * 2.6 + vec3(0.0, 0.0, uTime * 0.030)) - 0.5);
+    if (from < -0.13 || from > 0.17) continue;
+    from -= 0.045 * (noise(round_ * 9.0 - vec3(uTime * 0.06, 0.0, 0.0)) - 0.5);
+    float patchy = smoothstep(0.25, 0.70, noise(round_ * 3.7 + vec3(uTime * 0.045, 5.0, 0.0)));
+    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-h * 4.5) * smoothstep(0.0, 0.06, h), c = green * exp(-pow((from - 0.02) / 0.05, 2.0)) * smoothstep(0.16, 0.30, off) * 0.10;
+    // Two curtains, one inside the other. The fine rays are only worth working out where one hangs.
+    float wide = max(0.0065, stride * 0.55), room = wide * 2.6 + 0.006;
+    if (abs(from) < room || abs(from - 0.055) < room) {
+      from -= 0.012 * (noise(round_ * 34.0 + vec3(uTime * 0.12)) - 0.5);
+      float w = from / wide, w2 = (from - 0.055) / wide, sheet = (exp(-w * w) + 0.5 * exp(-w2 * w2)) * 0.010 / wide;
+      float rays = 0.25 + 1.5 * noise(round_ * 55.0 + vec3(0.0, uTime * 0.35, 0.0)) * noise(round_ * 150.0 - vec3(uTime * 0.5, 0.0, 0.0));
+      vec3 red = vec3(0.50, 0.12, 0.62) * exp(-pow((h - 0.45) / 0.26, 2.0)) * 0.22;
+      c += (green + red) * sheet * rays * 1.3;
+    }
+    sum += c * (0.15 + 0.85 * patchy) * dark;
   }
   o = vec4(sum * stride * 26.0 * uGain, 0.0);
 }`;

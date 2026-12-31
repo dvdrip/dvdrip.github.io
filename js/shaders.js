@@ -314,7 +314,7 @@ uniform vec3 uCentre, uSun;
 uniform mat3 uGround;
 out vec4 o;
 ${NOISE}
-const float LOW = 1.016, HIGH = 1.062;   // taller than the real one, like the clouds
+const float LOW = 1.016, HIGH = 1.062;   // about 100 to 400 kilometres up, like the real one
 float hump(float x) { return exp(-x * x); }
 const vec3 POLE = vec3(0.0481, -0.1543, 0.9869);   // the magnetic pole, in the north of Canada
 void main() {
@@ -330,10 +330,11 @@ void main() {
   vec3 a = uGround * (d * t0 - uCentre / uRadius), b = uGround * (d * t1 - uCentre / uRadius), m = (a + b) * 0.5, sun = uGround * uSun;
   float most = max(abs(dot(normalize(m), POLE)), max(abs(dot(normalize(a), POLE)), abs(dot(normalize(b), POLE))));
   if (most < 0.80 || min(dot(a, sun), min(dot(b, sun), dot(m, sun))) > 0.05) discard;   // most of the globe has none
-  float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), stride = (t1 - t0) / 12.0;
+  // Looking along the edge of the globe goes through far more of it than looking down, and takes more steps.
+  float steps = clamp((t1 - t0) / 0.014, 12.0, 48.0), stride = (t1 - t0) / steps, fine = smoothstep(0.011, 0.005, stride);
   vec3 sum = vec3(0.0);
-  for (int i = 0; i < 12; i++) {
-    float f = (float(i) + 0.25 + 0.5 * grain) / 12.0;
+  for (float i = 0.0; i < steps; i++) {
+    float part = min(steps - i, 1.0), f = (i + 0.5 * part) / steps;   // the last step may be a short one
     vec3 p = mix(a, b, f);
     float r = length(p), h = (r - LOW) / (HIGH - LOW);
     vec3 g = p / r;
@@ -343,19 +344,21 @@ void main() {
     // The ring sags towards midnight, and folds drift along it.
     float from = off - 0.36 - 0.05 * dark - 0.13 * (noise(round_ * 2.6 + vec3(0.0, 0.0, uTime * 0.030)) - 0.5);
     if (from < -0.13 || from > 0.17) continue;
-    from -= 0.045 * (noise(round_ * 9.0 - vec3(uTime * 0.06, 0.0, 0.0)) - 0.5);
-    float patchy = smoothstep(0.25, 0.70, noise(round_ * 3.7 + vec3(uTime * 0.045, 5.0, 0.0)));
-    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-h * 4.5) * smoothstep(0.0, 0.06, h), c = green * hump((from - 0.02) / 0.05) * smoothstep(0.16, 0.30, off) * 0.10;
+    from -= 0.065 * (noise(round_ * 9.0 - vec3(uTime * 0.06, 0.0, 0.0)) - 0.5);
+    // Bright stretches stand taller than faint ones, and there are gaps between.
+    float patchy = smoothstep(0.28, 0.74, noise(round_ * 5.0 + vec3(uTime * 0.045, 5.0, 0.0))), up = h / (0.55 + 0.45 * patchy);
+    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-up * 7.0) * smoothstep(0.0, 0.06, h);
+    vec3 red = vec3(0.60, 0.015, 0.045) * smoothstep(0.10, 0.45, up) * smoothstep(1.0, 0.45, up) * smoothstep(1.0, 0.8, h);
+    vec3 c = (green * 0.09 + red * 0.03) * hump((from - 0.02) / 0.05) * smoothstep(0.16, 0.30, off);
     // Two curtains, one inside the other. The fine rays are only worth working out where one hangs.
-    float wide = max(0.0065, stride * 0.55), room = wide * 2.6 + 0.006;
+    float wide = max(0.0065, stride * 0.9), room = wide * 2.6 + 0.006;
     if (abs(from) < room || abs(from - 0.055) < room) {
       from -= 0.012 * (noise(round_ * 34.0 + vec3(uTime * 0.12)) - 0.5);
       float w = from / wide, w2 = (from - 0.055) / wide, sheet = (hump(w) + 0.5 * hump(w2)) * 0.010 / wide;
-      float rays = 0.25 + 1.5 * noise(round_ * 55.0 + vec3(0.0, uTime * 0.35, 0.0)) * noise(round_ * 150.0 - vec3(uTime * 0.5, 0.0, 0.0));
-      vec3 red = vec3(0.50, 0.12, 0.62) * hump((h - 0.45) / 0.26) * 0.22;
-      c += (green + red) * sheet * rays * 1.3;
+      float rays = 0.25 + 1.5 * noise(round_ * 55.0 + vec3(0.0, uTime * 0.35, 0.0)) * mix(0.5, noise(round_ * 150.0 - vec3(uTime * 0.5, 0.0, 0.0)), fine);
+      c += (green + red * 0.08) * sheet * rays * 1.3;
     }
-    sum += c * (0.15 + 0.85 * patchy) * dark * (behind > 0.0 && f > 0.5 ? behind : 1.0);
+    sum += c * (0.06 + 0.94 * patchy) * dark * part * (behind > 0.0 && f > 0.5 ? behind : 1.0);
   }
   o = vec4(sum * stride * 26.0 * uGain, 0.0);
 }`;

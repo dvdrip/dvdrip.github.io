@@ -9,7 +9,7 @@ const STAR = 0, DOT = 1, CLOUD = 2;
 export class Renderer {
   constructor(canvas) {
     this.canvas = canvas;
-    const gl = this.gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
+    const gl = this.gl = canvas.getContext('webgl2', { antialias: true, alpha: false, depth: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL 2 is not available');
     // Light adds up over many faint points, so it needs more than 8 bits where the browser allows it.
     this.format = gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float') ? gl.RGBA16F : gl.RGBA8;
@@ -267,7 +267,7 @@ export class Renderer {
       gl.uniformMatrix3fv(u.uGround, false, ground);
       gl.uniform1f(u.uPx, this.px);
       gl.uniform1f(u.uGain, gain * Math.min(1, big));
-      gl.uniform1f(u.uTime, seconds % 3600);
+      gl.uniform1f(u.uTime, seconds);
       this.run({ vao: this.blank }, gl.TRIANGLES, 3);
     });
     this.addUp(this.puffImage);

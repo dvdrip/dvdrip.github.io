@@ -315,6 +315,7 @@ uniform mat3 uGround;
 out vec4 o;
 ${NOISE}
 const float LOW = 1.016, HIGH = 1.062;   // taller than the real one, like the clouds
+float hump(float x) { return exp(-x * x); }
 const vec3 POLE = vec3(0.0481, -0.1543, 0.9869);   // the magnetic pole, in the north of Canada
 void main() {
   vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
@@ -344,14 +345,14 @@ void main() {
     if (from < -0.13 || from > 0.17) continue;
     from -= 0.045 * (noise(round_ * 9.0 - vec3(uTime * 0.06, 0.0, 0.0)) - 0.5);
     float patchy = smoothstep(0.25, 0.70, noise(round_ * 3.7 + vec3(uTime * 0.045, 5.0, 0.0)));
-    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-h * 4.5) * smoothstep(0.0, 0.06, h), c = green * exp(-pow((from - 0.02) / 0.05, 2.0)) * smoothstep(0.16, 0.30, off) * 0.10;
+    vec3 green = vec3(0.10, 0.95, 0.42) * exp(-h * 4.5) * smoothstep(0.0, 0.06, h), c = green * hump((from - 0.02) / 0.05) * smoothstep(0.16, 0.30, off) * 0.10;
     // Two curtains, one inside the other. The fine rays are only worth working out where one hangs.
     float wide = max(0.0065, stride * 0.55), room = wide * 2.6 + 0.006;
     if (abs(from) < room || abs(from - 0.055) < room) {
       from -= 0.012 * (noise(round_ * 34.0 + vec3(uTime * 0.12)) - 0.5);
-      float w = from / wide, w2 = (from - 0.055) / wide, sheet = (exp(-w * w) + 0.5 * exp(-w2 * w2)) * 0.010 / wide;
+      float w = from / wide, w2 = (from - 0.055) / wide, sheet = (hump(w) + 0.5 * hump(w2)) * 0.010 / wide;
       float rays = 0.25 + 1.5 * noise(round_ * 55.0 + vec3(0.0, uTime * 0.35, 0.0)) * noise(round_ * 150.0 - vec3(uTime * 0.5, 0.0, 0.0));
-      vec3 red = vec3(0.50, 0.12, 0.62) * exp(-pow((h - 0.45) / 0.26, 2.0)) * 0.22;
+      vec3 red = vec3(0.50, 0.12, 0.62) * hump((h - 0.45) / 0.26) * 0.22;
       c += (green + red) * sheet * rays * 1.3;
     }
     sum += c * (0.15 + 0.85 * patchy) * dark * (behind > 0.0 && f > 0.5 ? behind : 1.0);

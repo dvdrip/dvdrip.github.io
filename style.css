@@ -208,6 +208,7 @@ dialog button { margin-top: 1.5rem; }
   #text { margin-top: .25rem; }
   #scale { margin-top: 0; }
   body:not(.loading) .brief #text { display: none; }
+  #rail::before { border-color: var(--quiet); border-radius: 1px; box-shadow: 0 0 0 6px #05070ba6; }
   #read { display: block; grid-column: 2; padding: 0 .5rem; margin-right: -.5rem; border: 0; background: none; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; pointer-events: auto; }
 }
 

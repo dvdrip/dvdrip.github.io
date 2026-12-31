@@ -1,6 +1,6 @@
 // Opens the map. Browsers may keep old copies of some files for a while after the site changes, and
 // old and new ones don't work together, so this checks every file is current before using any.
-const FILES = ['camera', 'finds', 'ground', 'main', 'pace', 'places', 'quips', 'renderer', 'shaders', 'shapes', 'sky', 'sound', 'telescopes', 'turtle'];
+const FILES = ['camera', 'finds', 'ground', 'main', 'pace', 'places', 'puffs', 'quips', 'renderer', 'shaders', 'shapes', 'sky', 'sound', 'telescopes', 'turtle'];
 const loading = () => document.body.className === 'loading';
 function stuck() {
   if (!loading()) return;

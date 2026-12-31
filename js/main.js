@@ -80,6 +80,7 @@ async function pictures(get) {
   const plain = (...rgb) => gl.picture(new ImageData(new Uint8ClampedArray([...rgb, 255]), 1, 1));
   maps = { Earth: [plain(22, 48, 92), gl.none, gl.none], Moon: [plain(120, 116, 112)] };
   const small = Math.min(screen.width, screen.height) < 600 || gl.gl.getParameter(gl.gl.MAX_TEXTURE_SIZE) < 4096;
+  if (small) gl.steps = 8;
   await Promise.all([['Earth', 0, small ? 'earth-small.jpg' : 'earth.jpg'], ['Earth', 1, 'clouds.jpg', true], ['Earth', 2, 'lights.jpg', true], ['Moon', 0, 'moon.jpg']].map(async ([body, i, file, grey]) => {
     try { maps[body][i] = gl.picture(await createImageBitmap(await get(file, 'blob'), { colorSpaceConversion: 'none' }), grey); }
     catch (e) { console.warn('Left out a picture', e); }

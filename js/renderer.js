@@ -1,7 +1,8 @@
 import { turtleFrag, scoutFrag, seaFrag, dust } from './turtle.js';
-import { pointVert, pointFrag, flatVert, bodyFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
+import { pointVert, pointFrag, flatVert, bodyFrag, cloudFrag, lineVert, lineFrag, addFrag, postFrag } from './shaders.js';
 
-import { FLOAT } from './ground.js';
+import { FLOAT, DEEP } from './ground.js';
+import { puffs, PUFFS } from './puffs.js';
 
 const STAR = 0, DOT = 1, CLOUD = 2;
 
@@ -16,18 +17,34 @@ export class Renderer {
     this.shelves = {};
     this.points = this.program(pointVert, pointFrag);
     this.body = this.program(flatVert, bodyFrag);
+    this.puffy = this.program(flatVert, cloudFrag);
     this.lines = this.program(lineVert, lineFrag);
     this.post = this.program(flatVert, postFrag);
     this.add = this.program(flatVert, addFrag);
     this.blank = gl.createVertexArray();
     this.none = this.picture(new ImageData(1, 1));
+    this.puffs = this.block(puffs(), PUFFS.size);
+    this.steps = 12;   // how closely to look through the clouds
     this.image = gl.createTexture();
     this.buffer = gl.createFramebuffer();
     this.softImage = gl.createTexture();
     this.softBuffer = gl.createFramebuffer();
+    this.puffImage = gl.createTexture();
+    this.puffBuffer = gl.createFramebuffer();
     this.maxPoint = gl.getParameter(gl.ALIASED_POINT_SIZE_RANGE)[1];
   }
 
+  // A small solid block of brightness that repeats
+  block(data, side) {
+    const { gl } = this, t = gl.createTexture();
+    gl.bindTexture(gl.TEXTURE_3D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage3D(gl.TEXTURE_3D, 0, gl.R8, side, side, side, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 4);
+    gl.generateMipmap(gl.TEXTURE_3D);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+    return t;
+  }
   program(vs, fs) {
     const { gl } = this, p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
@@ -91,7 +108,9 @@ export class Renderer {
     const w = Math.max(1, Math.round(canvas.clientWidth * this.dpr)), h = Math.max(1, Math.round(canvas.clientHeight * this.dpr));
     if (canvas.width !== w || canvas.height !== h || !this.sized) {
       canvas.width = w; canvas.height = h; this.sized = true;
-      for (const [image, buffer, tw, th] of [[this.image, this.buffer, w, h], [this.softImage, this.softBuffer, Math.ceil(w / 3), Math.ceil(h / 3)]]) {
+      // Thick clouds take the most work, so however big the screen is, they get half a million pixels at most.
+      const less = this.less = Math.min(0.5, Math.sqrt(520000 / (w * h)));
+      for (const [image, buffer, tw, th] of [[this.image, this.buffer, w, h], [this.softImage, this.softBuffer, Math.ceil(w / 3), Math.ceil(h / 3)], [this.puffImage, this.puffBuffer, Math.ceil(w * less), Math.ceil(h * less)]]) {
         gl.bindTexture(gl.TEXTURE_2D, image);
         gl.texImage2D(gl.TEXTURE_2D, 0, this.format, tw, th, 0, gl.RGBA, this.format === gl.RGBA8 ? gl.UNSIGNED_BYTE : gl.HALF_FLOAT, null);
         for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -110,10 +129,11 @@ export class Renderer {
     gl.enable(gl.BLEND);
   }
 
-  third(paint) {
+  third(paint) { this.smaller(1 / 3, this.softBuffer, paint); }
+  smaller(size, buffer, paint) {
     const { gl, px, dpr, w, h } = this;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, this.softBuffer);
-    this.w = Math.ceil(w / 3); this.h = Math.ceil(h / 3); this.px = px / 3; this.dpr = dpr / 3;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, buffer);
+    this.w = Math.ceil(w * size); this.h = Math.ceil(h * size); this.px = px * size; this.dpr = dpr * size;
     gl.viewport(0, 0, this.w, this.h);
     gl.clear(gl.COLOR_BUFFER_BIT);
     paint();
@@ -219,8 +239,18 @@ export class Renderer {
     gl.bindTexture(gl.TEXTURE_2D, null);
   }
 
-  sphere(kind, { centre, radius, sun, ground, gain, turn, maps = [], close }) {
-    const { gl, w: wide, h: high } = this, { p, u } = this.body;
+  sphere(kind, place) {
+    const { gl } = this, { centre, radius } = place, puffy = kind === 0 && radius * DEEP * this.px / Math.hypot(...centre) > 1.4;
+    if (puffy) {
+      gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null);   // not while it is being drawn
+      this.smaller(this.less, this.puffBuffer, () => this.ball(this.puffy, kind, place, DEEP));
+      gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, this.puffImage);
+    }
+    this.ball(this.body, kind, place, puffy ? DEEP : 0);
+    if (puffy) { gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.activeTexture(gl.TEXTURE0); }
+  }
+  ball({ p, u }, kind, { centre, radius, sun, ground, gain, turn, maps = [], close }, deep) {
+    const { gl, w: wide, h: high } = this;
     // Only touch the part of the screen the sphere can cover.
     const dist = Math.hypot(...centre), reach = radius * (kind === 0 ? 1.16 : 1.02);
     if (dist > reach && kind !== 3) {
@@ -253,6 +283,10 @@ export class Renderer {
     // Kept apart from the others even when unused: two kinds of picture may not share a place.
     gl.uniform1i(u.uClose, close ? 1 : 0);
     gl.uniform1f(u.uFloat, FLOAT);
+    gl.uniform1f(u.uDeep, deep);
+    gl.uniform1i(u.uSteps, Math.round(this.steps * this.quality));
+    gl.uniform1i(u.uPuffs, 9); gl.activeTexture(gl.TEXTURE9); gl.bindTexture(gl.TEXTURE_3D, this.puffs);
+    gl.uniform1i(u.uPuffy, 10);
     [['ground', u.uGroundIn, u.uGroundAt], ['clouds', u.uCloudsIn, u.uCloudsAt], ['lights', u.uLightsIn, u.uLightsAt]].forEach(([name, pieces, which], i) => {
       gl.uniform1i(pieces, 3 + i * 2); gl.uniform1i(which, 4 + i * 2);
       if (!close) return;

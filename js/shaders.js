@@ -94,6 +94,23 @@ float noise(vec3 p) {
 }
 float fbm(vec3 p) { float s = 0.0, a = 0.5; for (int k = 0; k < 5; k++) { s += a * noise(p); p = p * 2.03 + 7.1; a *= 0.5; } return s; }`;
 
+// Reading the pictures of the Earth, for the globe and for its clouds
+const MAPS = `
+const float PI = 3.1415927;
+vec2 onMap(vec3 g) { return vec2(atan(g.y, g.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI); }
+// Far off or at a slant, a pixel covers several of a piece's. The whole picture is smoother there.
+float detail(vec2 grid, vec2 dx, vec2 dy) { vec2 size = grid * 1024.0; return smoothstep(4.0, 1.8, max(length(dx * size), length(dy * size))); }
+vec3 sharper(vec3 whole, highp sampler2DArray pieces, sampler2D table, vec2 grid, vec2 at, float much) {
+  if (much <= 0.0) return whole;
+  vec2 cell = vec2(fract(at.x), clamp(at.y, 0.0, 1.0)) * grid, which = min(floor(cell), grid - 1.0), kept = texelFetch(table, ivec2(which), 0).rg;
+  if (kept.g <= 0.0) return whole;
+  return mix(whole, textureLod(pieces, vec3(((cell - which) * 1022.0 + 1.0) / 1024.0, floor(kept.r * 255.0 + 0.5)), 0.0).rgb, kept.g * much);
+}
+// How much the clouds stand up here: not at all from afar, near the horizon, at night, and where the map pinches at the poles.
+float standing(float tall, float face, float sun, float polar) {
+  return smoothstep(1.5, 5.0, tall) * smoothstep(0.10, 0.35, face) * smoothstep(-0.15, 0.0, sun) * smoothstep(0.08, 0.25, polar);
+}`;
+
 // Spheres are drawn by asking, for each pixel, where the line of sight meets them.
 export const bodyFrag = `#version 300 es
 precision highp float;
@@ -114,18 +131,11 @@ uniform highp sampler2DArray uGroundIn, uCloudsIn, uLightsIn;
 uniform sampler2D uGroundAt, uCloudsAt, uLightsAt;
 uniform bool uClose;
 uniform float uFloat;     // how high the clouds are, in Earth radii
+uniform float uDeep;      // and how far their tops rise above their undersides
+uniform sampler2D uPuffy; // the thick clouds, already drawn
 out vec4 o;
 ${NOISE}
-const float PI = 3.1415927;
-vec2 onMap(vec3 g) { return vec2(atan(g.y, g.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI); }
-// Far off or at a slant, a pixel covers several of a piece's. The whole picture is smoother there.
-float detail(vec2 grid, vec2 dx, vec2 dy) { vec2 size = grid * 1024.0; return smoothstep(4.0, 1.8, max(length(dx * size), length(dy * size))); }
-vec3 sharper(vec3 whole, highp sampler2DArray pieces, sampler2D table, vec2 grid, vec2 at, float much) {
-  if (much <= 0.0) return whole;
-  vec2 cell = vec2(fract(at.x), clamp(at.y, 0.0, 1.0)) * grid, which = min(floor(cell), grid - 1.0), kept = texelFetch(table, ivec2(which), 0).rg;
-  if (kept.g <= 0.0) return whole;
-  return mix(whole, textureLod(pieces, vec3(((cell - which) * 1022.0 + 1.0) / 1024.0, floor(kept.r * 255.0 + 0.5)), 0.0).rgb, kept.g * much);
-}
+${MAPS}
 float cloudAt(vec2 at, vec2 dx, vec2 dy, float much) {
   return smoothstep(0.10, 0.92, sharper(vec3(textureGrad(uClouds, at, dx, dy).r), uCloudsIn, uCloudsAt, vec2(8.0, 4.0), at, much).r);
 }
@@ -192,7 +202,8 @@ void main() {
     vec2 aside = vec2(dot(s, east) / (6.2831853 * round_), -dot(s, north) / 3.1415927) ;
     float cloud = cloudAt(cAt, cx, cy, near), shade = cloudAt(at - drift + aside * uFloat / max(sun, 0.25), dx, dy, near);
     // Up close, the side of a cloud that faces the Sun is brighter.
-    float lump = near > 0.0 ? (cloud - cloudAt(cAt + aside * 0.0015, cx, cy, near)) * near : 0.0;
+    float body = uDeep > 0.0 ? standing(uRadius * uDeep / soft, face, sun, length(g.xy)) : 0.0;
+    float lump = near > 0.0 && body < 1.0 ? (cloud - cloudAt(cAt + aside * 0.0015, cx, cy, near)) * near : 0.0;
     float sea = smoothstep(1.2, 2.2, c.b / (c.r + 0.002)), day = smoothstep(-0.10, 0.20, sun);
     vec3 look = reflect(d, n);
     float glint = max(dot(look, uSun), 0.0);
@@ -200,7 +211,14 @@ void main() {
     vec3 light = mix(vec3(1.0, 0.74, 0.54), vec3(1.0, 0.98, 0.95), smoothstep(0.0, 0.22, sun)) * ((sun + sqrt(sun * sun + 0.006)) * 0.85 + 0.002);
     c = (c * 1.25 + sea * vec3(0.001, 0.006, 0.014)) * light * (1.0 - 0.55 * shade);
     c += sea * vec3(1.0, 0.90, 0.74) * (pow(glint, 60.0) * 0.12 + pow(glint, 12.0) * 0.05) * (1.0 - shade * 0.8) * day;
-    c = mix(c, vec3(0.88, 0.92, 0.97) * light * (1.0 + 0.5 * lump), cloud * 0.93);
+    vec3 flat_ = vec3(0.88, 0.92, 0.97) * light * (1.0 + 0.5 * lump);
+    // Thin cloud lies flat, and the thick of it stands on top.
+    c = mix(c, flat_, cloud * mix(0.93, 0.72, body));
+    if (body > 0.0) {
+      vec4 puff = textureLod(uPuffy, vAt * 0.5 + 0.5, 0.0);
+      c = c * (1.0 - puff.a) + puff.rgb * light;
+      cloud = max(cloud, puff.a);
+    }
     float towns = day < 1.0 ? sharper(vec3(textureGrad(uLights, at, dx, dy).r), uLightsIn, uLightsAt, vec2(16.0, 8.0), at, much).r : 0.0;
     c += vec3(1.0, 0.66, 0.32) * towns * towns * (1.0 - day) * (1.0 - cloud * 0.8) * 1.6;
     // Air, thicker towards the edge
@@ -209,6 +227,81 @@ void main() {
     c += vec3(0.80, 0.30, 0.10) * air * smoothstep(0.22, 0.0, abs(sun + 0.02)) * 0.09;
   }
   o = vec4((c * cover + halo * (1.0 - cover)) * uGain, cover);
+}`;
+
+// The thick clouds, drawn small and laid over the globe. They are soft, so nobody can tell, and it costs a fraction.
+export const cloudFrag = `#version 300 es
+precision highp float;
+in vec2 vAt;
+uniform vec2 uProj;
+uniform float uLift, uRadius, uPx, uTurn, uFloat, uDeep;
+uniform vec3 uCentre, uSun;
+uniform mat3 uGround;
+uniform sampler2D uClouds, uCloudsAt;
+uniform highp sampler2DArray uCloudsIn;
+uniform lowp sampler3D uPuffs;
+uniform bool uClose;
+uniform int uSteps;       // how many times to look for cloud on the way down through them
+out vec4 o;
+${MAPS}
+// Clouds with a body. The photograph says where they are and, by its brightness, how tall. A block of rounded lumps
+// (puffs.js) gives them billows: big ones, and smaller ones on those where a pixel is fine enough to show them.
+float puffs(vec3 p, float level) { return 0.62 * textureLod(uPuffs, p * 10.0, level).r + 0.38 * textureLod(uPuffs, p * 27.0 + 0.37, level + 1.43).r; }
+float cloudIn(vec2 at, float level, float much) {
+  return smoothstep(0.22, 0.95, sharper(vec3(textureLod(uClouds, at, level).r), uCloudsIn, uCloudsAt, vec2(8.0, 4.0), at, much).r);
+}
+// Follows the line of sight down through the clouds. Gives their colour, before sunlight, and how much they hide.
+vec4 puffy(vec3 d, float along, float miss, float soft, float much, float deep) {
+  float low = uRadius * (1.0 + uFloat * 0.5), top = low + uRadius * deep, tall = top - low;
+  float t0 = along - sqrt(top * top - miss * miss), t1 = along - sqrt(low * low - miss * miss);
+  vec3 a = uGround * (d * t0 - uCentre) / uRadius, b = uGround * (d * t1 - uCentre) / uRadius, g = normalize(a + b), s = uGround * uSun;
+  vec2 from = onMap(normalize(a)) - vec2(uTurn, 0.0), to = onMap(normalize(b)) - vec2(uTurn, 0.0);
+  to.x -= round(to.x - from.x);
+  float level = max(log2(soft / uRadius / 6.2831853 * float(textureSize(uClouds, 0).x)), 0.0);
+  // Broad banks of cloud stand taller in the middle. Where there are none at all, stop here: most of the sky costs next to nothing.
+  float bank = textureLod(uClouds, mix(from, to, 0.5), 4.0).r;
+  if (max(bank, max(textureLod(uClouds, from, 4.0).r, textureLod(uClouds, to, 4.0).r)) < 0.03) return vec4(0.0);
+  bank = 0.45 + 0.55 * smoothstep(0.1, 0.7, bank);
+  float turn = uTurn * 6.2831853, c = cos(turn), z = sin(turn);
+  mat3 back = mat3(c, -z, 0.0, z, c, 0.0, 0.0, 0.0, 1.0);   // the billows go round with the clouds
+  a = back * a; b = back * b;
+  float round_ = max(length(g.xy), 0.05), up = max(dot(g, s), 0.0), fine = max(log2(soft / uRadius * 10.0 * float(textureSize(uPuffs, 0).x)), 0.0);
+  float grain = 0.35 + 0.3 * fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715))));   // hides the steps
+  float clear = 1.0, seen = 0.0, high = 0.0, far = 0.0, thick = 0.0, stride = (t1 - t0) / tall / float(uSteps);
+  for (int i = 0; i < uSteps; i++) {
+    float f = (float(i) + grain) / float(uSteps), h = 1.0 - f;
+    float m = cloudIn(mix(from, to, f), level, much), body = m * bank;
+    if (body <= h * 0.95) continue;   // above even the tallest billow here
+    float hide = 1.0 - exp(-smoothstep(0.0, 0.35, body * (0.1 + puffs(mix(a, b, f), fine)) - h) * stride * 10.0);
+    seen += clear * hide; far += clear * hide * f; thick += clear * hide * m;
+    clear *= 1.0 - hide;
+    if (clear < 0.03) break;
+  }
+  if (seen < 0.004) return vec4(0.0);
+  far /= seen; thick /= seen; high = 1.0 - far;
+  // Then from there towards the Sun: whatever stands in the way casts its shade here.
+  vec3 east = vec3(-g.y, g.x, 0.0) / round_, north = cross(g, east), here = mix(a, b, far), sunny = back * s;
+  vec2 aside = vec2(dot(s, east) / (6.2831853 * round_), -dot(s, north) / 3.1415927), spot = mix(from, to, far);
+  float block = 0.0, puff = puffs(here, fine);
+  for (int i = 0; i < 3; i++) {
+    float reach = float(i * i) * 0.8 + 0.3;
+    block += max(cloudIn(spot + aside * reach * deep, level, much) * bank * (0.1 + puffs(here + sunny * reach * deep, fine)) - high - reach * up * 0.6, 0.0);
+  }
+  float lean = puff - puffs(here + sunny * 0.004, fine);   // which way this side of a billow faces
+  float lit = exp(-block * 2.4) * clamp(-0.05 + 1.15 * puff + 1.6 * lean, 0.0, 1.0);
+  return vec4(mix(vec3(0.27, 0.33, 0.45), vec3(0.98, 0.98, 0.99), lit), seen * smoothstep(0.0, 0.25, thick));
+}
+void main() {
+  vec3 d = normalize(vec3((vAt - vec2(0.0, uLift)) / uProj, -1.0));
+  float along = dot(uCentre, d), miss = length(uCentre - along * d), soft = max(along, 1e-6) / uPx;
+  if (along < 0.0 || miss > uRadius) discard;
+  vec3 n = normalize(d * (along - sqrt(uRadius * uRadius - miss * miss)) - uCentre);
+  float face = max(dot(n, -d), 0.0), body = standing(uRadius * uDeep / soft * 2.0, face, dot(n, uSun), length((uGround * n).xy));
+  if (body < 0.001) discard;
+  // Sharp pieces show wherever they would on the full picture, not only where these bigger pixels need them.
+  float much = uClose ? smoothstep(8.0, 3.6, soft / uRadius / face / 6.2831853 * 8.0 * 1024.0) : 0.0;
+  vec4 c = puffy(d, along, miss, soft, much, uDeep * body);
+  o = vec4(c.rgb, 1.0) * c.a * body;
 }`;
 
 export const lineVert = `#version 300 es

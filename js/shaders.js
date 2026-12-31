@@ -297,7 +297,7 @@ void main() {
   if (along < 0.0 || miss > uRadius) discard;
   vec3 n = normalize(d * (along - sqrt(uRadius * uRadius - miss * miss)) - uCentre);
   float face = max(dot(n, -d), 0.0), body = standing(uRadius * uDeep / soft * 2.0, face, dot(n, uSun), length((uGround * n).xy));
-  if (body <= 0.0) discard;
+  if (body < 0.001) discard;
   // Sharp pieces show wherever they would on the full picture, not only where these bigger pixels need them.
   float much = uClose ? smoothstep(8.0, 3.6, soft / uRadius / face / 6.2831853 * 8.0 * 1024.0) : 0.0;
   vec4 c = puffy(d, along, miss, soft, much, uDeep * body);

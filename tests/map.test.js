@@ -125,6 +125,10 @@ test('everything fixed can be seen together with us, clear of the words, on wide
     { w: 1280, h: 800, lift: 0, keepOff: [box(24, 480, 420, 716), box(1080, 246, 1256, 556), box(24, 736, 703, 780), box(24, 24, 346, 74)] },
     { w: 375, h: 667, lift: 0.24, keepOff: [box(16, 316, 319, 539), box(327, 113, 371, 421), box(16, 555, 359, 651), box(16, 16, 318, 69)] },
     { w: 667, h: 375, lift: 0, keepOff: [box(16, 130, 283, 305), box(620, 33, 663, 341), box(16, 315, 440, 359), box(16, 16, 212, 45)] },
+    // With the description folded away, and held sideways with it open
+    { w: 390, h: 760, lift: 0.24, keepOff: [box(16, 543, 334, 636), box(342, 150, 386, 458), box(16, 648, 374, 744), box(16, 16, 318, 69)] },
+    { w: 320, h: 568, lift: 0.24, keepOff: [box(16, 351, 264, 444), box(272, 73, 316, 381), box(16, 456, 304, 552), box(16, 16, 304, 69)] },
+    { w: 740, h: 360, lift: 0, keepOff: [box(16, 81, 320, 296), box(693, 26, 736, 334), box(16, 304, 585, 348), box(16, 16, 212, 50)] },
   ];
   for (const l of LANDMARKS.filter(l => l.kind && l.at)) for (const screen of screens) {
     const { w, h, lift, keepOff } = screen, got = stand({ ...screen, at: l.at, far: Math.hypot(...l.at), label: l.name.length * 8 + 30, earth });

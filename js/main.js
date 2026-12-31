@@ -381,6 +381,15 @@ function show(entry) {
   $('text').textContent = entry.text;
   requestAnimationFrame(measure);
 }
+// Small screens keep the description folded away until you ask. The saved copy of an older page has no button, so it shows it all.
+if ($('read')) {
+  $('read').hidden = false;
+  $('place').classList.add('brief');
+  $('read').addEventListener('click', () => {
+    $('read').textContent = $('place').classList.toggle('brief') ? 'Read more' : 'Read less';
+    measure();
+  });
+}
 const announce = t => { $('say').textContent = t; };
 // A place is read out once, however often the marker has talked in between.
 const say = entry => { if (placed !== entry) { placed = entry; announce(`${entry.name}. ${entry.size}. ${entry.text}`); } };

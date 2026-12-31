@@ -268,7 +268,11 @@ function draw(now) {
     for (const p of pair) {
       const px = p.radius / Math.hypot(...p.centre) * gl.px / gl.dpr;
       if (p.kind === 1 && px < 2.5) gl.light(p.centre, 5, [0.82, 0.80, 0.76], ball * 0.8);
-      else gl.sphere(p.kind, { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, turn: drifted(drift) });
+      else {
+        const place = { centre: p.centre, radius: p.radius, sun: sunward, ground: ground(p.n), maps: maps[p.n], close: p.kind === 0 && view.near > 0, gain: ball, turn: drifted(drift) };
+        gl.sphere(p.kind, place);
+        if (p.kind === 0) gl.aurora(place, drift);
+      }
     }
   }
   const globe = [...view.seen(bodies.Earth), sky.EARTH_RADIUS / D];

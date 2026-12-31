@@ -309,7 +309,7 @@ export const auroraFrag = `#version 300 es
 precision highp float;
 in vec2 vAt;
 uniform vec2 uProj;
-uniform float uLift, uRadius, uGain, uTime;
+uniform float uLift, uRadius, uPx, uGain, uTime;
 uniform vec3 uCentre, uSun;
 uniform mat3 uGround;
 out vec4 o;
@@ -323,14 +323,17 @@ void main() {
   float reach = sqrt(HIGH * HIGH - miss * miss);
   // From where the line of sight comes in, down to the bottom of the curtains, or past the edge of the globe and out again
   float t0 = along / uRadius - reach, t1 = along / uRadius + (miss < LOW ? -sqrt(LOW * LOW - miss * miss) : reach);
-  if (miss >= 1.0 && miss < LOW) t1 = along / uRadius + reach;
+  // What hangs behind the globe comes into view over a couple of pixels, so its edge is smooth.
+  float behind = smoothstep(1.0, 1.0 + 2.5 * along / uPx / uRadius, miss);
+  if (behind > 0.0) t1 = along / uRadius + reach;
   vec3 a = uGround * (d * t0 - uCentre / uRadius), b = uGround * (d * t1 - uCentre / uRadius), m = (a + b) * 0.5, sun = uGround * uSun;
   float most = max(abs(dot(normalize(m), POLE)), max(abs(dot(normalize(a), POLE)), abs(dot(normalize(b), POLE))));
   if (most < 0.80 || min(dot(a, sun), min(dot(b, sun), dot(m, sun))) > 0.05) discard;   // most of the globe has none
   float grain = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))), stride = (t1 - t0) / 12.0;
   vec3 sum = vec3(0.0);
   for (int i = 0; i < 12; i++) {
-    vec3 p = mix(a, b, (float(i) + 0.25 + 0.5 * grain) / 12.0);
+    float f = (float(i) + 0.25 + 0.5 * grain) / 12.0;
+    vec3 p = mix(a, b, f);
     float r = length(p), h = (r - LOW) / (HIGH - LOW);
     vec3 g = p / r;
     float side = dot(g, POLE), off = acos(min(abs(side), 1.0)), dark = smoothstep(0.02, -0.22, dot(g, sun));
@@ -351,7 +354,7 @@ void main() {
       vec3 red = vec3(0.50, 0.12, 0.62) * exp(-pow((h - 0.45) / 0.26, 2.0)) * 0.22;
       c += (green + red) * sheet * rays * 1.3;
     }
-    sum += c * (0.15 + 0.85 * patchy) * dark;
+    sum += c * (0.15 + 0.85 * patchy) * dark * (behind > 0.0 && f > 0.5 ? behind : 1.0);
   }
   o = vec4(sum * stride * 26.0 * uGain, 0.0);
 }`;

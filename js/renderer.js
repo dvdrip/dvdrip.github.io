@@ -265,6 +265,7 @@ export class Renderer {
       gl.uniform1f(u.uRadius, radius);
       gl.uniform3fv(u.uSun, sun);
       gl.uniformMatrix3fv(u.uGround, false, ground);
+      gl.uniform1f(u.uPx, this.px);
       gl.uniform1f(u.uGain, gain * Math.min(1, big));
       gl.uniform1f(u.uTime, seconds % 3600);
       this.run({ vao: this.blank }, gl.TRIANGLES, 3);

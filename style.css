@@ -47,22 +47,18 @@ button:active { background: #1a1e27; }
 #title h1 { font-size: 1.25rem; }
 #title p { color: var(--quiet); }
 
-/* Where you are */
+/* Where you are: a panel lined up with the buttons under it, and no bigger than its words, so the map stays in view */
 #place {
   position: fixed;
   left: max(1.5rem, env(safe-area-inset-left));
-  bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 44px + 1.25rem);
-  width: min(23rem, calc(100vw - 9rem));
-  text-shadow: var(--shade);
-  pointer-events: none;
-}
-#place::before {
-  content: "";
-  position: absolute;
-  z-index: -1;
-  inset: -.75rem;   /* only as big as the words, so the map stays in view */
+  bottom: calc(max(1.25rem, env(safe-area-inset-bottom)) + 44px + .5rem);
+  width: min(24.5rem, calc(100vw - 9rem));
+  padding: .75rem;
+  border: 1px solid var(--line);
   border-radius: 4px;
   background: #05070bd0;
+  text-shadow: var(--shade);
+  pointer-events: none;
 }
 #name { font-size: 2.25rem; line-height: 1.15; }
 #size { margin-top: .25rem; color: var(--quiet); }
@@ -202,22 +198,21 @@ dialog button { margin-top: 1.5rem; }
 
 /* Phones, upright or sideways: a small panel, with the description folded away */
 @media (max-width: 720px), (max-height: 500px) {
-  #place { display: grid; grid-template-columns: 1fr auto; align-items: center; }
-  #place::before { inset: -.5rem -.5rem -.25rem; }
+  #place { display: grid; grid-template-columns: 1fr auto; align-items: center; padding: .5rem .75rem .25rem; }
   #name, #size, #text { grid-column: 1 / -1; }
   #size { margin-top: 0; }
   #text { margin-top: .25rem; }
   #scale { margin-top: 0; }
   body:not(.loading) .brief #text { display: none; }
   #rail::before { border-color: var(--quiet); border-radius: 1px; box-shadow: 0 0 0 6px #05070ba6; }
-  #read { display: block; grid-column: 2; padding: 0 .5rem; margin-right: -.5rem; border: 0; background: none; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; pointer-events: auto; }
+  #read { display: block; grid-column: 2; padding: 0 .75rem; margin-right: -.75rem; border: 0; background: none; font-size: .9375rem; text-decoration: underline; text-underline-offset: 4px; pointer-events: auto; }
 }
 
 /* Phones: the line keeps its stops but drops their names, which the panel already shows. */
 @media (max-width: 720px) {
   #title { left: 1rem; top: max(1rem, env(safe-area-inset-top)); }
   #title p { font-size: .9375rem; }
-  #place { left: 1rem; width: min(20rem, calc(100vw - 4.5rem)); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 96px + .75rem); }
+  #place { left: 1rem; width: min(21.5rem, calc(100vw - 4rem)); bottom: calc(max(1rem, env(safe-area-inset-bottom)) + 96px + .5rem); }
   #name { font-size: 1.5rem; }
   #size, #text { font-size: .9375rem; line-height: 1.4; }
   #tools { left: 1rem; right: 1rem; display: grid; grid-template-columns: repeat(6, 1fr); bottom: max(1rem, env(safe-area-inset-bottom)); }
@@ -228,6 +223,9 @@ dialog button { margin-top: 1.5rem; }
   #stops button { width: 44px; min-height: 44px; padding: 0; }
   #stops span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 }
+
+/* As wide as the buttons, where the line of stops ends above it */
+@media (max-width: 720px) and (min-height: 640px) { #place { right: 1rem; width: auto; } }
 
 /* The narrowest phones */
 @media (max-width: 359px) {
@@ -256,7 +254,7 @@ dialog button { margin-top: 1.5rem; }
   #title, #size { display: none; }
   #tools { flex-wrap: wrap; right: 3rem; gap: .5rem .25rem; }
   #tools button { padding: 0 .25rem; font-size: .8125rem; }
-  #place { width: calc(100vw - 4.5rem); bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 96px + .25rem); }
+  #place { width: calc(100vw - 4rem); bottom: calc(max(.75rem, env(safe-area-inset-bottom)) + 96px + .25rem); }
   #text { font-size: .8125rem; line-height: 1.25; }
 }
 

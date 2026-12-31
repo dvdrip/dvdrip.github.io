@@ -26,7 +26,7 @@ void main() {
   float a = gasp(d * 2.6 + 1.4 * gasp(d * 2.0 + drift) + drift), b = gasp(d * 3.4 + 11.0 - drift);
   vec3 c = mix(vec3(0.010, 0.030, 0.100), vec3(0.030, 0.150, 0.260), smoothstep(0.35, 0.75, a));
   c += vec3(0.20, 0.05, 0.20) * smoothstep(0.48, 0.78, b) + vec3(0.30, 0.10, 0.06) * smoothstep(0.62, 0.85, a * 0.5 + b * 0.5);
-  o = vec4(c * (0.25 + a) * smoothstep(1.3, 0.1, length(vAt)) * 0.42 * uGain, 0.0);
+  o = vec4(c * (0.25 + a) * (1.0 - smoothstep(0.1, 1.3, length(vAt))) * 0.42 * uGain, 0.0);
 }`;
 
 const SHAPE = `
@@ -187,7 +187,7 @@ void main() {
     vec3 fire = hue < 0.33 ? vec3(0.10, 0.42, 1.00) : hue < 0.66 ? vec3(0.52, 0.16, 0.95) : vec3(0.95, 0.22, 0.62);
     body = mix(vec3(0.010, 0.014, 0.060), vec3(0.035, 0.050, 0.200), cloud) + fire * (0.04 + 0.95 * streak * cloud) + vec3(0.02, 0.20, 0.30) * grain * grain;
     seams = mix(vec3(0.35, 0.75, 1.0), vec3(0.95, 0.50, 1.0), smoothstep(0.35, 0.7, cloud));
-    seams *= smoothstep(max(0.040, px), 0.0, crack) * (0.55 + 1.0 * pulse) + exp(-crack * 16.0) * (0.06 + 0.22 * pulse);
+    seams *= (1.0 - smoothstep(0.0, max(0.040, px), crack)) * (0.55 + 1.0 * pulse) + exp(-crack * 16.0) * (0.06 + 0.22 * pulse);
     bump = normalize(n + vec3(r.x, r.y * sign(p.y), 0.0) * 0.22);
   } else {
     vec3 r;
@@ -198,7 +198,7 @@ void main() {
     vec3 hot = mix(vec3(0.62, 0.16, 0.05), vec3(0.50, 0.05, 0.24), id);
     body = mix(cold, hot, warm) * (0.35 + 0.9 * grain) * (0.30 + 0.70 * inside);
     seams = mix(vec3(0.25, 0.60, 1.0), vec3(1.0, 0.52, 0.22), warm);
-    seams *= smoothstep(0.13 + px * size, 0.0, crack) * (0.30 + 0.45 * pulse) * (0.45 + 0.9 * cloud);
+    seams *= (1.0 - smoothstep(0.0, 0.13 + px * size, crack)) * (0.30 + 0.45 * pulse) * (0.45 + 0.9 * cloud);
     bump = normalize(n + r * 0.55);
   }
 
@@ -214,13 +214,13 @@ void main() {
   if (h3.x > -0.6 && !plate) {
     vec3 at = vec3(h3.x, abs(h3.y), h3.z) - vec3(0.36, 0.515, 0.085);
     float eye = length(at * vec3(1.0, 0.8, 1.15)), shut = smoothstep(0.985, 0.995, sin(uTime * 0.7));
-    float lid = smoothstep(0.235, 0.19, eye) * (1.0 - shut), ball = smoothstep(0.165, 0.150, eye) * (1.0 - shut);
-    lit = mix(lit, vec3(0.012, 0.016, 0.045) + vec3(0.10, 0.20, 0.38) * smoothstep(0.03, 0.0, abs(eye - 0.20)), lid);
-    lit = mix(lit, mix(vec3(0.42, 0.17, 0.04), vec3(0.004), smoothstep(0.135, 0.095, eye)), ball);
-    lit += vec3(1.0, 0.95, 0.9) * ball * smoothstep(0.040, 0.018, length(at - vec3(0.035, 0.0, 0.055))) * 2.0;
-    lit *= 1.0 - 0.8 * shut * smoothstep(0.17, 0.14, eye) * smoothstep(max(0.024, px), 0.0, abs(at.z + 0.03 - at.x * at.x * 1.5));
-    float smile = -0.20 + 0.10 * smoothstep(0.9, 0.0, h3.x) * 1.2 - 0.05 * h3.x;
-    if (h3.x > 0.10) lit *= 1.0 - 0.8 * smoothstep(max(0.026, px), 0.0, abs(h3.z - smile));
+    float lid = (1.0 - smoothstep(0.19, 0.235, eye)) * (1.0 - shut), ball = (1.0 - smoothstep(0.150, 0.165, eye)) * (1.0 - shut);
+    lit = mix(lit, vec3(0.012, 0.016, 0.045) + vec3(0.10, 0.20, 0.38) * (1.0 - smoothstep(0.0, 0.03, abs(eye - 0.20))), lid);
+    lit = mix(lit, mix(vec3(0.42, 0.17, 0.04), vec3(0.004), (1.0 - smoothstep(0.095, 0.135, eye))), ball);
+    lit += vec3(1.0, 0.95, 0.9) * ball * (1.0 - smoothstep(0.018, 0.040, length(at - vec3(0.035, 0.0, 0.055)))) * 2.0;
+    lit *= 1.0 - 0.8 * shut * (1.0 - smoothstep(0.14, 0.17, eye)) * (1.0 - smoothstep(0.0, max(0.024, px), abs(at.z + 0.03 - at.x * at.x * 1.5)));
+    float smile = -0.20 + 0.10 * (1.0 - smoothstep(0.0, 0.9, h3.x)) * 1.2 - 0.05 * h3.x;
+    if (h3.x > 0.10) lit *= 1.0 - 0.8 * (1.0 - smoothstep(0.0, max(0.026, px), abs(h3.z - smile)));
   }
   lit += mix(vec3(0.16, 0.45, 1.0), vec3(1.0, 0.35, 0.40), warm) * edge * 0.50;
   o = vec4(lit * cover * uGain, cover * uGain);

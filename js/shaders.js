@@ -99,7 +99,7 @@ const MAPS = `
 const float PI = 3.1415927;
 vec2 onMap(vec3 g) { return vec2(atan(g.y, g.x) / (2.0 * PI) + 0.5, 0.5 - asin(clamp(g.z, -1.0, 1.0)) / PI); }
 // Far off or at a slant, a pixel covers several of a piece's. The whole picture is smoother there.
-float detail(vec2 grid, vec2 dx, vec2 dy) { vec2 size = grid * 1024.0; return smoothstep(4.0, 1.8, max(length(dx * size), length(dy * size))); }
+float detail(vec2 grid, vec2 dx, vec2 dy) { vec2 size = grid * 1024.0; return (1.0 - smoothstep(1.8, 4.0, max(length(dx * size), length(dy * size)))); }
 vec3 sharper(vec3 whole, highp sampler2DArray pieces, sampler2D table, vec2 grid, vec2 at, float much) {
   if (much <= 0.0) return whole;
   vec2 cell = vec2(fract(at.x), clamp(at.y, 0.0, 1.0)) * grid, which = min(floor(cell), grid - 1.0), kept = texelFetch(table, ivec2(which), 0).rg;
@@ -181,7 +181,7 @@ void main() {
   vec3 halo = vec3(0.0);
   if (uBody == 0 && along > 0.0) {
     float above = max(miss / uRadius - 1.0, 0.0), lit = smoothstep(-0.30, 0.6, dot(normalize(d * along - uCentre), uSun));
-    halo = vec3(0.13, 0.32, 0.80) * exp(-above * 75.0) * smoothstep(0.14, 0.02, above) * lit * 0.60;
+    halo = vec3(0.13, 0.32, 0.80) * exp(-above * 75.0) * (1.0 - smoothstep(0.02, 0.14, above)) * lit * 0.60;
   }
   if (cover <= 0.0) {
     if (uBody == 1 || along < 0.0) discard;
@@ -224,7 +224,7 @@ void main() {
     // Air, thicker towards the edge
     float air = pow(1.0 - face, 3.6), noon = smoothstep(-0.12, 0.55, sun);
     c = mix(c, vec3(0.16, 0.34, 0.74) * noon, clamp(0.035 + 0.62 * air, 0.0, 1.0) * noon);
-    c += vec3(0.80, 0.30, 0.10) * air * smoothstep(0.22, 0.0, abs(sun + 0.02)) * 0.09;
+    c += vec3(0.80, 0.30, 0.10) * air * (1.0 - smoothstep(0.0, 0.22, abs(sun + 0.02))) * 0.09;
   }
   o = vec4((c * cover + halo * (1.0 - cover)) * uGain, cover);
 }`;
@@ -299,7 +299,7 @@ void main() {
   float face = max(dot(n, -d), 0.0), body = standing(uRadius * uDeep / soft * 2.0, face, dot(n, uSun), length((uGround * n).xy));
   if (body < 0.001) discard;
   // Sharp pieces show wherever they would on the full picture, not only where these bigger pixels need them.
-  float much = uClose ? smoothstep(8.0, 3.6, soft / uRadius / face / 6.2831853 * 8.0 * 1024.0) : 0.0;
+  float much = uClose ? (1.0 - smoothstep(3.6, 8.0, soft / uRadius / face / 6.2831853 * 8.0 * 1024.0)) : 0.0;
   vec4 c = puffy(d, along, miss, soft, much, uDeep * body);
   o = vec4(c.rgb, 1.0) * c.a * body;
 }`;
@@ -331,14 +331,14 @@ void main() {
   float most = max(abs(dot(normalize(m), POLE)), max(abs(dot(normalize(a), POLE)), abs(dot(normalize(b), POLE))));
   if (most < 0.80 || min(dot(a, sun), min(dot(b, sun), dot(m, sun))) > 0.05) discard;   // most of the globe has none
   // Looking along the edge of the globe goes through far more of it than looking down, and takes more steps.
-  float steps = clamp((t1 - t0) / 0.014, 12.0, 48.0), stride = (t1 - t0) / steps, fine = smoothstep(0.011, 0.005, stride);
+  float steps = clamp((t1 - t0) / 0.014, 12.0, 48.0), stride = (t1 - t0) / steps, fine = (1.0 - smoothstep(0.005, 0.011, stride));
   vec3 sum = vec3(0.0);
   for (float i = 0.0; i < steps; i++) {
     float part = min(steps - i, 1.0), f = (i + 0.5 * part) / steps;   // the last step may be a short one
     vec3 p = mix(a, b, f);
     float r = length(p), h = (r - LOW) / (HIGH - LOW);
     vec3 g = p / r;
-    float side = dot(g, POLE), off = acos(min(abs(side), 1.0)), dark = smoothstep(0.02, -0.22, dot(g, sun));
+    float side = dot(g, POLE), off = acos(min(abs(side), 1.0)), dark = (1.0 - smoothstep(-0.22, 0.02, dot(g, sun)));
     if (off < 0.16 || off > 0.62 || h < 0.0 || dark <= 0.0) continue;
     vec3 round_ = normalize(g - POLE * side) + side;   // where around the ring this is
     // The ring sags towards midnight, and folds drift along it.
@@ -348,7 +348,7 @@ void main() {
     // Bright stretches stand taller than faint ones, and there are gaps between.
     float patchy = smoothstep(0.28, 0.74, noise(round_ * 5.0 + vec3(uTime * 0.045, 5.0, 0.0))), up = h / (0.55 + 0.45 * patchy);
     vec3 green = vec3(0.10, 0.95, 0.42) * exp(-up * 7.0) * smoothstep(0.0, 0.06, h);
-    vec3 red = vec3(0.60, 0.015, 0.045) * smoothstep(0.10, 0.45, up) * smoothstep(1.0, 0.45, up) * smoothstep(1.0, 0.8, h);
+    vec3 red = vec3(0.60, 0.015, 0.045) * smoothstep(0.10, 0.45, up) * (1.0 - smoothstep(0.45, 1.0, up)) * (1.0 - smoothstep(0.8, 1.0, h));
     vec3 c = (green * 0.09 + red * 0.03) * hump((from - 0.02) / 0.05) * smoothstep(0.16, 0.30, off);
     // Two curtains, one inside the other. The fine rays are only worth working out where one hangs.
     float wide = max(0.0065, stride * 0.9), room = wide * 2.6 + 0.006;
